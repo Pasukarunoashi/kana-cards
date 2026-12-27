@@ -19,7 +19,7 @@ function face(k, f) {
     <div class="roma">${ROMAJI[k]}</div>
     <div class="tools"><button data-act="kana" aria-label="听发音">${SPK} 发音</button><button data-act="order">看笔顺</button><button data-act="trace">描一描</button></div>
     ${f === 'h' ? `<p class="tip">${c.tip}</p>` : ''}
-    <div class="words">${words.map(wordRow).join('') || '<div class="word none">现在学过的假名还拼不出常用的片假名单词，先认字形。</div>'}</div>
+    <div class="words">${words.map(wordRow).join('') || `<div class="word none">${k === 'を' ? '现在几乎不用片假名的ヲ，认得就行。' : '现在学过的假名还拼不出常用的片假名单词，先认字形。'}</div>`}</div>
   </div>`;
 }
 
@@ -184,7 +184,7 @@ export function startLearn(app, group) {
           const t = app.today();
           ks.forEach(k => learn(app.p, k, t));
           await app.save();
-          doneScreen(`${group.title}学完了`, '明天会先复习这一组，再学新的。', wrong, app.home);
+          doneScreen(`${group.title}学完了`, group.id < GROUPS.length ? '明天会先复习这一组，再学新的。' : '五十音全部学完了。接下来按时复习，也可以整套复习。', wrong, app.home);
         },
       });
     },

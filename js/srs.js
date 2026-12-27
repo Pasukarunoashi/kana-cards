@@ -25,6 +25,7 @@ export function learn(p, k, today) {
 export function grade(p, k, ok, today) {
   const s = p.kana[k];
   if (!s) return;
+  s.seen = today;
   if (!ok) {
     s.step = 0; s.lapses++; s.due = addDays(today, GAPS[0]);
   } else if (s.due && s.due <= today) {
@@ -42,6 +43,12 @@ export function nextGroup(p) {
 export const learnedToday = (p, today) => Object.values(p.kana).some(s => s.learned === today);
 export function fullSetReady(p) {
   return GROUPS.filter(g => g.ready).every(g => g.k.every(k => p.kana[k]));
+}
+
+// 整套复习时一轮考哪些：最久没见过的先来，同一天的里面常错的先来
+export function pickRound(p, n, rnd = Math.random) {
+  const v = k => p.kana[k].seen || p.kana[k].learned;
+  return shuffle(learned(p), rnd).sort((a, b) => (v(a) < v(b) ? -1 : v(a) > v(b) ? 1 : p.kana[b].lapses - p.kana[a].lapses)).slice(0, n);
 }
 
 export function shuffle(a, rnd = Math.random) {
