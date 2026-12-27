@@ -1,10 +1,11 @@
 // 学新卡、小测、复习
-import { CARDS, ROMAJI, LOOKALIKE, SAME_SOUND, GROUPS, shape, pitch } from './data.js';
+import { CARDS, ROMAJI, SAME_SOUND, GROUPS, lookalikes, origin, setOf, shape, pitch } from './data.js';
 import { glyph, animate, strokeCount } from './glyph.js';
 import { screen, $, $$, SPK, say, bar, HANAMARU, wait } from './ui.js';
 import { buildQueue, shuffle, learn, grade, learned } from './srs.js';
 import * as audio from './audio.js';
 
+const two = k => (k.length > 1 ? 'two' : '');
 const faceName = f => (f === 'h' ? '平假名' : '片假名');
 
 const wordRow = w => `<button class="word" data-act="word" data-w="${w.w}">
@@ -14,12 +15,12 @@ const wordRow = w => `<button class="word" data-act="word" data-w="${w.w}">
 function face(k, f) {
   const c = CARDS[k], ch = shape(k, f), words = c[f];
   return `<div class="face f-${f} ${f === 'k' ? 'back' : ''}" ${f === 'k' ? 'inert' : ''}>
-    <header>${faceName(f)}<span lang="ja">来自汉字“${c.from[f === 'h' ? 0 : 1]}”</span></header>
-    <div class="big">${glyph(ch, { grid: true, nums: true })}</div>
+    <header>${faceName(f)}<span lang="ja">${origin(k, f)}</span></header>
+    <div class="big ${two(k)}">${glyph(ch, { grid: true, nums: true })}</div>
     <div class="roma">${ROMAJI[k]}</div>
     <div class="tools"><button data-act="kana" aria-label="听发音">${SPK} 发音</button><button data-act="order">看笔顺</button><button data-act="trace">描一描</button></div>
     ${f === 'h' ? `<p class="tip">${c.tip}</p>` : ''}
-    <div class="words">${words.map(wordRow).join('') || `<div class="word none">${k === 'を' ? '现在几乎不用片假名的ヲ，认得就行。' : '现在学过的假名还拼不出常用的片假名单词，先认字形。'}</div>`}</div>
+    <div class="words">${words.map(wordRow).join('') || (f === 'h' ? '' : `<div class="word none">${c.none || '现在学过的假名还拼不出常用的片假名单词，先认字形。'}</div>`)}</div>
   </div>`;
 }
 
@@ -64,15 +65,15 @@ function trace(ch, f, key) {
   const d = document.createElement('div');
   d.className = `sheet f-${f}`;
   d.innerHTML = `<div class="bar"><button data-t="x">返回</button><span style="flex:1"></span><button data-t="play" aria-label="听发音" style="color:var(--c);text-align:right">${SPK}</button></div>
-    <div class="pad"><div style="position:absolute;inset:0;padding:0">${glyph(ch, { grid: true, nums: true })}</div><canvas></canvas></div>
+    <div class="pad ${two(ch)}"><div style="position:absolute;inset:0;padding:0">${glyph(ch, { grid: true, nums: true })}</div><canvas></canvas></div>
     <p class="msg">一共 ${n} 画，照着数字的顺序写。</p>
     <div class="row"><button class="btn quiet" data-t="order">看笔顺</button><button class="btn quiet" data-t="clear">重写</button></div>`;
   document.body.append(d);
   const cv = $('canvas', d), ctx = cv.getContext('2d'), msg = $('.msg', d);
-  const dpr = devicePixelRatio || 1, w = cv.clientWidth;
-  cv.width = cv.height = w * dpr;
+  const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  cv.width = w * dpr; cv.height = h * dpr;
   ctx.scale(dpr, dpr);
-  ctx.lineWidth = w * .06; ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.lineWidth = h * .06; ctx.lineCap = ctx.lineJoin = 'round';
   ctx.strokeStyle = getComputedStyle(d).getPropertyValue('--c');
   let count = 0, last = null;
   const at = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
@@ -91,7 +92,7 @@ function trace(ch, f, key) {
     last = null; count++;
     msg.textContent = count < n ? `第 ${count} 画，还有 ${n - count} 画。` : count === n ? `${n} 画写完了。对照一下形状，可以重写几遍。` : `多写了 ${count - n} 画，这个字只有 ${n} 画。`;
   };
-  const clear = () => { ctx.clearRect(0, 0, w, w); count = 0; msg.textContent = `一共 ${n} 画，照着数字的顺序写。`; };
+  const clear = () => { ctx.clearRect(0, 0, w, h); count = 0; msg.textContent = `一共 ${n} 画，照着数字的顺序写。`; };
   d.addEventListener('click', e => {
     const t = e.target.closest('[data-t]')?.dataset.t;
     if (t === 'x') d.remove();
@@ -104,7 +105,9 @@ function trace(ch, f, key) {
 // 四个选项：先放容易看混的，再从学过的里补
 export function choices(k, f, pool, n = 4) {
   const bad = new Set([k, ...(SAME_SOUND[k] || [])]);
-  const like = (LOOKALIKE[f][k] || []).filter(x => pool.includes(x) && !bad.has(x));
+  const same = pool.filter(x => x.length === k.length); // 拗音只和拗音放在一起，不然一眼就能排除
+  if (same.length > n) pool = same;
+  const like = lookalikes(k, f).filter(x => pool.includes(x) && !bad.has(x));
   const rest = shuffle(pool.filter(x => !bad.has(x) && !like.includes(x)));
   return shuffle([k, ...[...like, ...rest].slice(0, n - 1)]);
 }
@@ -122,10 +125,10 @@ export function quiz(queue, pool, { onQuit, onFirst, onDone }) {
     locked = false;
     if (it.type === 'hear') {
       screen(`${bar(done, total)}<div class="ask f-${it.face}"><p class="soft">听一听，选出${faceName(it.face)}</p><button class="hear" data-act="hear" aria-label="再听一遍">${SPK}</button><div class="roma"></div></div>
-        <div class="opts f-${it.face}">${choices(it.k, it.face, pool).map(k => `<button class="opt" data-act="pick" data-k="${k}" aria-label="${shape(k, it.face)}">${glyph(shape(k, it.face))}</button>`).join('')}</div><div class="verdict" aria-live="polite"></div>`, on, { focus: true });
+        <div class="opts ${two(it.k)} f-${it.face}">${choices(it.k, it.face, pool).map(k => `<button class="opt" data-act="pick" data-k="${k}" aria-label="${shape(k, it.face)}">${glyph(shape(k, it.face))}</button>`).join('')}</div><div class="verdict" aria-live="polite"></div>`, on, { focus: true });
       say('k:' + it.k);
     } else {
-      screen(`${bar(done, total)}<div class="ask f-${it.face}"><p class="soft">念出来，再看答案</p><div class="big">${glyph(ch)}</div><div class="roma"></div></div><div class="act"><button class="btn ${it.face === 'k' ? 'k' : ''}" data-act="show">看答案</button></div>`, on, { focus: true });
+      screen(`${bar(done, total)}<div class="ask f-${it.face}"><p class="soft">念出来，再看答案</p><div class="big ${two(it.k)}">${glyph(ch)}</div><div class="roma"></div></div><div class="act"><button class="btn ${it.face === 'k' ? 'k' : ''}" data-act="show">看答案</button></div>`, on, { focus: true });
     }
   }
   function settle(ok) {
@@ -167,9 +170,15 @@ export function quiz(queue, pool, { onQuit, onFirst, onDone }) {
 
 const doneScreen = (title, text, wrong, home) => {
   screen(`<div class="done">${HANAMARU}<h1>${title}</h1><p class="soft">${text}</p>
-    ${wrong.length ? `<p class="small soft">这几个答错过：</p><div class="retry">${wrong.map(x => `<span class="f-${x.face}">${glyph(shape(x.k, x.face))}</span>`).join('')}</div>` : ''}</div>
+    ${wrong.length ? `<p class="small soft">这几个答错过：</p><div class="retry">${wrong.map(x => `<span class="f-${x.face} ${two(x.k)}">${glyph(shape(x.k, x.face))}</span>`).join('')}</div>` : ''}</div>
     <div class="act" style="margin-top:auto"><button class="btn" data-act="ok">好</button></div>`, { ok: home }, { focus: true });
 };
+
+function afterText(group) {
+  const next = GROUPS.find(g => g.id === group.id + 1), now = setOf(group.k[0]), to = next && setOf(next.k[0]);
+  if (!next) return '清音、浊音、拗音全部学完了。接下来按时复习，也可以整套复习。';
+  return now === to ? '明天会先复习这一组，再学新的。' : `${now.name}全部学完了，可以整套复习。明天复习完，开始学${to.name}。`;
+}
 
 export function startLearn(app, group) {
   const ks = group.k.filter(k => !app.p.kana[k]);
@@ -184,7 +193,7 @@ export function startLearn(app, group) {
           const t = app.today();
           ks.forEach(k => learn(app.p, k, t));
           await app.save();
-          doneScreen(`${group.title}学完了`, group.id < GROUPS.length ? '明天会先复习这一组，再学新的。' : '五十音全部学完了。接下来按时复习，也可以整套复习。', wrong, app.home);
+          doneScreen(`${group.title}学完了`, afterText(group), wrong, app.home);
         },
       });
     },

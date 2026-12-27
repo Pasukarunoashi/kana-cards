@@ -1,10 +1,10 @@
-import { ROWS, N, GROUPS, ALL, shape } from './data.js';
+import { SETS, ALL } from './data.js';
 import { glyph } from './glyph.js';
 import { screen, $, esc, toast, SPK, say } from './ui.js';
 import * as store from './store.js';
 import * as audio from './audio.js';
 import { importPack } from './pack.js';
-import { dayKey, daysBetween, due, learned, nextGroup, learnedToday, fullSetReady, pickRound, emptyProgress } from './srs.js';
+import { dayKey, daysBetween, due, learned, nextGroup, learnedToday, doneSets, pickRound, emptyProgress } from './srs.js';
 import { startLearn, startReview, browse } from './study.js';
 import { table } from './table.js';
 
@@ -32,14 +32,18 @@ const installNote = () => (isIOS && !standalone() ? `<div class="note"><b>先添
 
 function map(p, t) {
   const cell = k => { const s = p.kana[k]; return `<i lang="ja" class="${s ? `s${s.step} ${s.due && s.due <= t ? 'due' : ''}` : ''}">${k}</i>`; };
-  let out = '';
-  for (let x = 0; x < 5; x++) for (const r of ROWS) out += r.ghost?.includes(x) ? '<i class="gap"></i>' : cell(r.k[x]);
-  return `<div class="map">${out}${cell(N.k)}</div>`;
+  // 前一张表学完了，才显示下一张
+  const show = SETS.filter((s, i) => !i || SETS[i - 1].all.every(k => p.kana[k]));
+  return show.map(s => {
+    let out = '';
+    for (let x = 0; x < s.cols.length; x++) for (const r of s.rows) out += r.ghost?.includes(x) ? '<i class="gap"></i>' : cell(r.k[x]);
+    return `${show.length > 1 ? `<h3>${s.name}</h3>` : ''}<div class="map ${s.id}">${out}${s.tail ? cell(s.tail) : ''}</div>`;
+  }).join('');
 }
 
 async function today() {
   const p = app.p, t = app.today(), d = due(p, t), g = nextGroup(p), n = learned(p).length;
-  const fresh = !learnedToday(p, t);
+  const fresh = !learnedToday(p, t), sets = doneSets(p), full = sets.flatMap(s => s.all);
   const noPack = !(await store.listPacks()).length;
   let head = '', main = '';
   if (d.length) {
@@ -47,7 +51,7 @@ async function today() {
     main = `<p class="soft">每个假名考两次，平假名和片假名各一次。</p><button class="btn" data-act="review">开始复习</button>${g?.ready && fresh ? `<p class="soft small" style="margin:12px 0 0">复习完再学新的：${g.title}</p>` : ''}`;
   } else if (g?.ready && fresh) {
     head = `今天学${g.title}`;
-    main = `<div class="today-k">${g.k.map(k => `<span>${glyph(k)}</span>`).join('')}</div><button class="btn" data-act="learn">开始学</button>`;
+    main = `<div class="today-k ${g.k[0].length > 1 ? 'two' : ''}">${g.k.map(k => `<span>${glyph(k)}</span>`).join('')}</div><button class="btn" data-act="learn">开始学</button>`;
   } else if (g?.ready) {
     head = '今天的学完了';
     main = `<p class="soft">明天先复习，再学${g.title}。</p><button class="btn" data-act="go-table">练一练横竖</button><button class="btn quiet" data-act="learn">今天就学${g.title}</button>`;
@@ -58,14 +62,14 @@ async function today() {
     main = `<p class="soft">${wait ? `下次复习在${wait === 1 ? '明天' : ` ${wait} 天后`}。` : ''}${g ? '' : `${n} 个假名都学完了，可以整套复习，或者练横竖。`}</p><button class="btn" data-act="go-table">练一练横竖</button>`;
   }
   screen(`${installNote()}${noPack && !(isIOS && !standalone()) ? '<div class="note"><b>还没有导入发音包</b>没有它，听音选字可能没有声音。<br><button class="link" data-act="go-me">去导入</button></div>' : ''}<h1>${head}</h1><div class="panel" style="margin-top:12px">${main}</div>
-    ${n && fullSetReady(p) ? `<div class="panel"><b>整套复习</b><p class="soft">平假名和片假名混着考，常错的多出现。</p><div class="row"><button class="btn quiet" data-act="round">来一轮，15 个</button><button class="btn quiet" data-act="full">全部 ${n} 个</button></div></div>` : ''}
+    ${full.length ? `<div class="panel"><b>整套复习</b><p class="soft">${sets.length > 1 ? sets.map(s => s.name).join('、') + '一起考，' : ''}平假名和片假名混着出，常错的多出现。</p><div class="row"><button class="btn quiet" data-act="round">来一轮，15 个</button><button class="btn quiet" data-act="full">全部 ${full.length} 个</button></div></div>` : ''}
     <h2>记住了多少</h2>${map(p, t)}
     <div class="legend"><span><b style="background:color-mix(in srgb,var(--h) 22%,var(--card))"></b>刚学</span><span><b style="background:var(--h)"></b>记牢了</span><span><b style="box-shadow:0 0 0 2px var(--red)"></b>该复习</span></div>
     ${n ? `<button class="link" data-act="browse">翻看学过的 ${n} 张卡片</button>` : ''}`, {
     review: () => startReview(app, d),
     learn: () => startLearn(app, g),
-    round: () => startReview(app, pickRound(p, 15), true),
-    full: () => startReview(app, learned(p), true),
+    round: () => startReview(app, pickRound(p, full, 15), true),
+    full: () => startReview(app, full, true),
     browse: () => browse(app, ALL.filter(k => p.kana[k])),
     'go-table': () => go('table'),
     'go-me': () => go('me'),

@@ -1,5 +1,5 @@
 // 复习安排。只有计算，不碰界面和存储，方便用 node 测试。
-import { GROUPS } from './data.js';
+import { GROUPS, SETS } from './data.js';
 
 // 学完后第 1、2、4、7、14 天复习，下面是相邻两次之间隔的天数
 export const GAPS = [1, 1, 2, 3, 7];
@@ -41,14 +41,13 @@ export function nextGroup(p) {
   return GROUPS.find(g => g.k.some(k => !p.kana[k])) || null;
 }
 export const learnedToday = (p, today) => Object.values(p.kana).some(s => s.learned === today);
-export function fullSetReady(p) {
-  return GROUPS.filter(g => g.ready).every(g => g.k.every(k => p.kana[k]));
-}
+// 整套复习的范围：已经整张学完的表
+export const doneSets = p => SETS.filter(s => s.all.every(k => p.kana[k]));
 
 // 整套复习时一轮考哪些：最久没见过的先来，同一天的里面常错的先来
-export function pickRound(p, n, rnd = Math.random) {
+export function pickRound(p, kanas, n, rnd = Math.random) {
   const v = k => p.kana[k].seen || p.kana[k].learned;
-  return shuffle(learned(p), rnd).sort((a, b) => (v(a) < v(b) ? -1 : v(a) > v(b) ? 1 : p.kana[b].lapses - p.kana[a].lapses)).slice(0, n);
+  return shuffle(kanas, rnd).sort((a, b) => (v(a) < v(b) ? -1 : v(a) > v(b) ? 1 : p.kana[b].lapses - p.kana[a].lapses)).slice(0, n);
 }
 
 export function shuffle(a, rnd = Math.random) {

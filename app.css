@@ -58,6 +58,7 @@ p { margin: 0 0 12px; }
 .glyph { display: block; width: 100%; height: 100%; overflow: visible; }
 .g-s, .g-ghost { fill: none; stroke: currentColor; stroke-width: 6.5; stroke-linecap: round; stroke-linejoin: round; }
 .g-ghost { stroke: var(--ghost); }
+.big.two { width: min(78vw, 350px, 44vh); aspect-ratio: 154 / 109; }
 .g-grid { stroke: var(--grid); stroke-width: .8; stroke-dasharray: 2.5 2.5; }
 .g-num { font: 600 8.5px -apple-system, sans-serif; fill: var(--red); }
 
@@ -65,9 +66,15 @@ p { margin: 0 0 12px; }
 .today-k { display: flex; gap: 8px; margin: 14px 0 18px; }
 .today-k { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .today-k .glyph { height: auto; aspect-ratio: 1; }
+.today-k.two { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); }
+.today-k.two .glyph { aspect-ratio: 154 / 109; }
 .today-k span { padding: 6px; border: 1.5px solid var(--line); border-radius: 10px; color: var(--h); }
 .map { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; }
 .map i { aspect-ratio: 1; border-radius: 6px; background: var(--fill); color: var(--soft); font: 500 14px var(--ja); display: grid; place-items: center; }
+.map.daku { grid-template-columns: repeat(5, calc((100% - 45px) / 10)); }
+.map.yoon { grid-template-columns: repeat(11, 1fr); gap: 4px; }
+.map.yoon i { font-size: 12px; letter-spacing: -.5px; }
+h3 { font-size: 14px; font-weight: 500; color: var(--soft); margin: 14px 0 6px; }
 .map i.gap { background: none; }
 .map i.s0 { background: color-mix(in srgb, var(--h) 22%, var(--card)); color: var(--ink); }
 .map i.s1, .map i.s2 { background: color-mix(in srgb, var(--h) 48%, var(--card)); color: var(--ink); }
@@ -116,13 +123,17 @@ p { margin: 0 0 12px; }
 
 /* 出题 */
 .ask { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; min-height: 250px; }
-.ask .big { width: min(58vw, 260px, 34vh); background: var(--card); padding: 4%; }
+.ask .big.two { width: min(78vw, 350px, 40vh); }
+.ask .big:not(.two) { width: min(58vw, 260px, 34vh); }
+.ask .big { background: var(--card); padding: 4%; }
 .ask .hear { width: 124px; height: 124px; border-radius: 50%; background: var(--c-bg); color: var(--c); display: grid; place-items: center; margin: 14px 0; }
 .ask .hear .spk { width: 48px; height: 48px; }
 .ask .roma { min-height: 40px; }
 .opts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-.opts.eight { grid-template-columns: repeat(4, 1fr); }
 .opt { aspect-ratio: 1; background: var(--card); border-radius: 14px; padding: 12%; color: var(--c); border: 2px solid var(--line); position: relative; }
+.opts.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.opts.two .opt { aspect-ratio: 2; padding: 3%; }
+#tray .opt:has(.wide) { aspect-ratio: 1.35; padding: 5%; }
 .opt.ok { border-color: var(--k); background: var(--k-bg); }
 .opt.no { border-color: var(--red); background: var(--red-bg); color: var(--red); }
 .opt:disabled { cursor: default; }
@@ -135,6 +146,7 @@ p { margin: 0 0 12px; }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 .done { text-align: center; }
 .retry { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin: 12px 0 20px; }
+.retry span.two { width: 70px; }
 .retry span { width: 52px; height: 52px; padding: 7px; border-radius: 10px; background: var(--card); color: var(--c); }
 
 /* 五十音表 */
@@ -142,12 +154,14 @@ p { margin: 0 0 12px; }
 .seg button { flex: 1; min-height: 40px; border-radius: 10px; font-size: 15px; color: var(--soft); }
 .seg button[aria-pressed=true] { background: var(--card); color: var(--ink); font-weight: 650; box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
 .tbl { display: grid; grid-template-columns: 34px repeat(5, 1fr); gap: 5px; margin-top: 14px; }
+.tbl.two { grid-template-columns: 44px repeat(3, 1fr); }
 .tbl .hd { font: 500 14px var(--ja); color: var(--soft); border-radius: 8px; min-height: 34px; display: grid; place-items: center; position: relative; }
 .tbl button.hd { background: var(--fill); color: var(--ink); }
 .tbl .hd.sel { background: var(--c); color: var(--card); }
 .tbl .hd.good::after { content: ""; position: absolute; right: 2px; top: 2px; width: 7px; height: 7px; border-radius: 50%; border: 2px solid var(--red); }
 .cell { height: 48px; border-radius: 9px; background: var(--card); color: var(--c); padding: 6px; display: grid; place-items: center; border: 2px solid transparent; }
 .cell .glyph { width: 34px; height: 34px; }
+.cell .glyph.wide { width: 52px; }
 .cell.in { background: var(--c-bg); }
 .cell.dim { opacity: .42; }
 .cell.ghost { background: none; color: var(--soft); opacity: .4; }
@@ -160,6 +174,8 @@ p { margin: 0 0 12px; }
 .dock .btn { font-size: 15px; min-height: 46px; padding: 8px 4px; }
 
 .line { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: auto 0; }
+.line.two { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.line.two span { aspect-ratio: 1.5; padding: 6%; }
 .line span { aspect-ratio: 1; border-radius: 12px; padding: 12%; background: var(--fill); color: var(--c); display: grid; place-items: center; border: 2px solid transparent; }
 .line span.open { background: var(--card); }
 .line span.cur { border-color: var(--red); }
@@ -168,6 +184,7 @@ p { margin: 0 0 12px; }
 /* 描写 */
 .sheet { position: fixed; inset: 0; background: var(--bg); z-index: 5; display: flex; flex-direction: column; padding: calc(env(safe-area-inset-top) + 10px) 18px calc(env(safe-area-inset-bottom) + 16px); }
 .sheet .pad { position: relative; width: min(100%, 440px, 62vh); aspect-ratio: 1; margin: auto; background: var(--card); border: 1.5px solid var(--grid); border-radius: 8px; color: var(--ghost); }
+.sheet .pad.two { aspect-ratio: 154 / 109; }
 .sheet canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 .sheet .msg { text-align: center; min-height: 48px; color: var(--soft); }
 
