@@ -1,5 +1,5 @@
 // 学新卡、小测、复习
-import { CARDS, ROMAJI, SAME_SOUND, GROUPS, lookalikes, origin, setOf, shape, pitch } from './data.js';
+import { CARDS, ROMAJI, SAME_SOUND, GROUPS, SETS, lookalikes, origin, setOf, shape, pitch } from './data.js';
 import { glyph, animate, strokeCount } from './glyph.js';
 import { screen, $, $$, SPK, say, bar, HANAMARU, wait } from './ui.js';
 import { buildQueue, shuffle, learn, grade, learned } from './srs.js';
@@ -25,8 +25,8 @@ function face(k, f) {
 }
 
 // 一组卡片。onDone 在翻完最后一张后调用
-export function cards(ks, { onQuit, onDone, doneText }) {
-  let i = 0, back = false;
+export function cards(ks, { onQuit, onDone, doneText, start = 0 }) {
+  let i = start, back = false;
   const cur = () => shape(ks[i], back ? 'k' : 'h');
   const svg = () => $(back ? '.face.back .glyph' : '.face:not(.back) .glyph');
   function draw() {
@@ -214,4 +214,21 @@ export function startReview(app, kanas, full = false) {
     onDone: wrong => doneScreen(full ? '整套复习完了' : '今天的复习完了', wrong.length ? '答错的明天会再出现。' : '全部一次答对。', wrong, app.home),
   });
 }
+// 全部卡片：没学到的也能看，只看不记进度
+export function allCards(app, top = 0) {
+  const back = () => allCards(app, y);
+  let y = top;
+  screen(`<div class="bar"><button data-act="quit">返回</button></div><h1>全部卡片</h1><p class="soft">点一个假名看它的卡片。这里只是翻看，不会记成学过。</p>
+    ${SETS.map((s, n) => `<h2>${s.name} ${s.all.length}</h2><div class="all ${s.id} f-h">${s.rows.map(r => r.k.map((k, x) => (r.ghost?.includes(x) ? '<i></i>' : pickCell(k, n))).join('')).join('')}${s.tail ? pickCell(s.tail, n) : ''}</div>`).join('')}`, {
+    quit: app.home,
+    open: d => {
+      y = $('#view').scrollTop;
+      const ks = SETS[d.s].all;
+      cards(ks, { onQuit: back, onDone: back, doneText: '看完了', start: ks.indexOf(d.k) });
+    },
+  }, { focus: true });
+  $('#view').scrollTop = top;
+}
+const pickCell = (k, s) => `<button class="cell" data-act="open" data-k="${k}" data-s="${s}" aria-label="${k}">${glyph(k)}</button>`;
+
 export const browse = (app, ks) => cards(ks, { onQuit: app.home, onDone: app.home, doneText: '看完了' });

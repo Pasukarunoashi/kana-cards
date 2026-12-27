@@ -162,6 +162,8 @@ h3 { font-size: 14px; font-weight: 500; color: var(--soft); margin: 14px 0 6px; 
 .cell { height: 48px; border-radius: 9px; background: var(--card); color: var(--c); padding: 6px; display: grid; place-items: center; border: 2px solid transparent; }
 .cell .glyph { width: 34px; height: 34px; }
 .cell .glyph.wide { width: 52px; }
+.all { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.all.yoon { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .cell.in { background: var(--c-bg); }
 .cell.dim { opacity: .42; }
 .cell.ghost { background: none; color: var(--soft); opacity: .4; }

@@ -5,7 +5,7 @@ import * as store from './store.js';
 import * as audio from './audio.js';
 import { importPack } from './pack.js';
 import { dayKey, daysBetween, due, learned, nextGroup, learnedToday, doneSets, pickRound, emptyProgress } from './srs.js';
-import { startLearn, startReview, browse } from './study.js';
+import { startLearn, startReview, browse, allCards } from './study.js';
 import { table } from './table.js';
 
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -65,12 +65,13 @@ async function today() {
     ${full.length ? `<div class="panel"><b>整套复习</b><p class="soft">${sets.length > 1 ? sets.map(s => s.name).join('、') + '一起考，' : ''}平假名和片假名混着出，常错的多出现。</p><div class="row"><button class="btn quiet" data-act="round">来一轮，15 个</button><button class="btn quiet" data-act="full">全部 ${full.length} 个</button></div></div>` : ''}
     <h2>记住了多少</h2>${map(p, t)}
     <div class="legend"><span><b style="background:color-mix(in srgb,var(--h) 22%,var(--card))"></b>刚学</span><span><b style="background:var(--h)"></b>记牢了</span><span><b style="box-shadow:0 0 0 2px var(--red)"></b>该复习</span></div>
-    ${n ? `<button class="link" data-act="browse">翻看学过的 ${n} 张卡片</button>` : ''}`, {
+    <div class="row" style="margin-top:14px">${n ? `<button class="btn quiet" data-act="browse">学过的 ${n} 张</button>` : ''}<button class="btn quiet" data-act="all">全部卡片</button></div>`, {
     review: () => startReview(app, d),
     learn: () => startLearn(app, g),
     round: () => startReview(app, pickRound(p, full, 15), true),
     full: () => startReview(app, full, true),
     browse: () => browse(app, ALL.filter(k => p.kana[k])),
+    all: () => allCards(app),
     'go-table': () => go('table'),
     'go-me': () => go('me'),
   });
