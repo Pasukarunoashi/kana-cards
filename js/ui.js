@@ -31,11 +31,11 @@ export function toast(msg) {
   t.textContent = msg;
   t.classList.add('on');
   clearTimeout(tt);
-  tt = setTimeout(() => t.classList.remove('on'), 2600);
+  tt = setTimeout(() => t.classList.remove('on'), 3200);
 }
 export async function say(key, text) {
   const r = await audio.play(key, text);
-  if (r === 'none') toast('没有找到日语语音，请先在“我的”里导入发音包');
+  if (r === 'fail') toast(audio.isRecorded(key) ? '录音没放出来，请再点一次发音' : '手机语音没有响应，请在“我的”里导入发音包');
   return r;
 }
 export const bar = (i, n, label = '退出') =>

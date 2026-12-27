@@ -26,56 +26,94 @@ async function url(file) {
   return urls.get(file);
 }
 // iPhone 要求第一次播放发生在点击里，先放一小段静音解锁
+let ctx;
 export function unlock() {
   if (navigator.audioSession) try { navigator.audioSession.type = 'playback'; } catch {}
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (AC) { ctx ||= new AC(); if (ctx.state !== 'running') ctx.resume().catch(() => {}); }
   if (el.src) return;
   el.src = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQIAAACAgA==';
   el.play().catch(() => {});
 }
+let node;
 export function stop() {
   token++;
   el.pause();
-  window.speechSynthesis?.cancel();
+  if (node) { node.onended = null; try { node.stop(); } catch {} node = null; }
+  const S = window.speechSynthesis;
+  // 没在说话时不要 cancel：苹果的浏览器会把紧接着的下一句一起取消掉
+  if (S && (S.speaking || S.pending)) S.cancel();
 }
+
+// 返回 true 播完，false 被打断，'fail' 放不出来
 async function playFile(file, my, onTime) {
   const u = await url(file);
-  if (!u || my !== token) return false;
+  if (my !== token) return false;
+  if (!u) return 'fail';
   el.src = u;
-  await new Promise(done => {
+  const err = await new Promise(done => {
     let raf;
+    const end = e => { cancelAnimationFrame(raf); el.onended = el.onerror = el.onpause = null; done(e); };
     const tick = () => { if (my !== token) return end(); onTime?.(el.currentTime); raf = requestAnimationFrame(tick); };
-    const end = () => { cancelAnimationFrame(raf); el.onended = el.onerror = el.onpause = null; done(); };
-    el.onended = el.onerror = end;
+    el.onended = () => end();
+    el.onerror = () => end('error');
     el.onpause = () => my !== token && end();
-    el.play().then(() => onTime && tick(), end);
+    el.play().then(() => onTime && tick(), e => end(e.name));
   });
-  return my === token;
+  if (my !== token) return false;
+  return err ? playBuffer(file, my, onTime) : true;
 }
-let voice;
+// 上面的方式放不出来时，换一条路再试
+async function playBuffer(file, my, onTime) {
+  if (!ctx) return 'fail';
+  try {
+    if (ctx.state !== 'running') await Promise.race([ctx.resume(), new Promise(r => setTimeout(r, 500))]);
+    if (ctx.state !== 'running') return 'fail';
+    const b = await ctx.decodeAudioData((await getFile(file)).slice(0));
+    if (my !== token) return false;
+    node = ctx.createBufferSource(); node.buffer = b; node.connect(ctx.destination);
+    const t0 = ctx.currentTime;
+    await new Promise(done => {
+      const n = node;
+      n.onended = done; n.start();
+      const tick = () => { if (my !== token || ctx.currentTime - t0 > b.duration) return done(); onTime?.(ctx.currentTime - t0); requestAnimationFrame(tick); };
+      tick();
+    });
+    return my === token;
+  } catch { return 'fail'; }
+}
+
 function jaVoice() {
   const v = speechSynthesis.getVoices().filter(x => /^ja/i.test(x.lang));
   return v.find(x => /kyoko|o-ren|nanami|haruka/i.test(x.name)) || v[0];
 }
-function speak(text, my) {
+function speak(text, my, wasBusy) {
   const S = window.speechSynthesis;
-  if (!S) return Promise.resolve('none');
-  voice ||= jaVoice();
+  if (!S) return Promise.resolve('fail');
   return new Promise(done => {
     const u = new SpeechSynthesisUtterance(text);
+    const voice = jaVoice();
     u.lang = 'ja-JP'; u.rate = .85;
     if (voice) u.voice = voice;
-    const timer = setTimeout(() => done(S.speaking ? true : 'none'), 5000);
-    u.onend = () => { clearTimeout(timer); done(my === token); };
-    u.onerror = e => { clearTimeout(timer); done(e.error === 'canceled' || e.error === 'interrupted' ? false : 'none'); };
-    S.speak(u);
+    let started = false;
+    const timer = setTimeout(() => { if (!started) done(my === token ? 'fail' : false); }, 2500);
+    const end = r => { clearTimeout(timer); done(r); };
+    u.onstart = () => { started = true; };
+    u.onend = () => end(my === token);
+    u.onerror = e => end(my !== token || e.error === 'canceled' || e.error === 'interrupted' ? false : 'fail');
+    const go = () => { if (my !== token) return end(false); S.resume(); S.speak(u); };
+    // 刚取消过上一句时要隔一下再说；平时直接说，保证还在点击的那一刻里
+    wasBusy ? setTimeout(go, 80) : go();
+    speak.keep = u; // 防止说到一半被系统回收
   });
 }
-// key 例：'k:あ' 'w:あい'；返回 false 表示被打断，'none' 表示手机上没有日语语音
+// key 例：'k:あ' 'w:あい'；返回 true 播完，false 被打断，'fail' 放不出来
 export async function play(key, text) {
+  const S = window.speechSynthesis, busy = !!S && (S.speaking || S.pending);
   stop();
   const my = token;
   if (index.has(key)) return playFile(index.get(key), my);
-  return speak(text ?? key.slice(2), my);
+  return speak(text ?? key.slice(2), my, busy);
 }
 export async function playLine(key, onTime) {
   stop();
