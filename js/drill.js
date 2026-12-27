@@ -1,0 +1,117 @@
+// 课文用的题型：选择、拼假名、排句子、自己说。这里只有出题的程序，题目在内容包里。
+import { screen, $, $$, esc, SPK, say, bar, HANAMARU, wait } from './ui.js';
+import { morae, toHira, pitch } from './data.js';
+import { shuffle } from './srs.js';
+
+// {漢字|かな} → 注音；空格是文节分界，显示成小空隙
+export const ruby = s => esc(s).replace(/\{([^|{}]+)\|([^{}]+)\}/g, '<ruby>$1<rt>$2</rt></ruby>').replace(/ /g, '<span class="sp"></span>').replace(/\n/g, '<br>');
+// 一段里中文提示和日语句子分开标语言，字形才对
+const mixed = s => s.split('\n').map(l => (/[ぁ-ヶ{]/.test(l) ? `<span class="ja" lang="ja">${ruby(l)}</span>` : esc(l))).join('<br>');
+export const plain = s => s.replace(/\{([^|{}]+)\|[^{}]+\}/g, '$1');
+// 没有录音时交给设备语音念的文字
+export const speakText = s => plain(s).replace(/[ ～]/g, '');
+
+export function pitchHtml(r, p) {
+  const seg = Array.isArray(p) ? p : [[r, p]];
+  return `<span class="ja pt" lang="ja">${seg.map(([w, a]) => (a == null ? [{ m: w }] : pitch(w, a)).map(m => `<i class="${m.hi ? 'hi' : ''} ${m.drop ? 'drop' : ''}">${m.m}</i>`).join('')).join('')}</span>`;
+}
+
+// 拼假名用的字块：正确的拍，加上容易混的（长短音、促音、清浊音）
+const PAIR = 'かがきぎくぐけげこごさざしじすずせぜそぞただちぢつづてでとどはばひびふぶへべほぼ';
+const flip = c => { const i = PAIR.indexOf(c); return i < 0 ? '' : PAIR[i ^ 1]; };
+export function kanaTiles(r, rnd = Math.random) {
+  const ms = morae(r), kata = /[ァ-ヶ]/.test(r), out = [];
+  const cand = shuffle([...new Set([kata ? 'ー' : 'う', kata ? 'ッ' : 'っ', ...ms.map(m => { const f = flip(toHira(m[0])); return f && f + m.slice(1); }), 'い', 'ん'])].filter(x => x && !ms.includes(x)), rnd);
+  for (const x of cand) if (out.length < Math.max(2, Math.min(4, 9 - ms.length))) out.push(x);
+  return shuffle([...ms, ...out], rnd);
+}
+export const norm = s => toHira(plain(s)).replace(/[\s。、，,.!！]/g, '');
+export const isRight = (item, chosen) => [item.tiles, ...(item.alt || [])].some(t => norm(t.join('')) === norm(chosen.join('')));
+
+const info = rows => (rows ? `<div class="info">${rows.map(r => `<div>${r.map((c, i) => `<span class="${i ? '' : 'nm'}">${ruby(c)}</span>`).join('')}</div>`).join('')}</div>` : '');
+const verdict = (ok, html) => `<div class="fb ${ok ? 'ok' : 'no'}"><b>${ok ? '对了' : '不对'}</b>${html}</div>`;
+
+// 依次出题。onFirst(item, ok) 只在每题第一次作答时调用；答错的隔几题再出
+export function drill(items, { onQuit, onFirst, onDone, again = true }) {
+  const q = items.map(x => ({ ...x })), total = q.length, wrong = [];
+  let done = 0, first = true, chosen = [], bank = [];
+  const next = () => {
+    if (!q.length) return onDone(wrong);
+    first = !q[0].again; chosen = [];
+    VIEW[q[0].type](q[0]);
+  };
+  const head = () => bar(done, total);
+  const answer = ok => { // 记一次成绩，题目还留在屏幕上
+    const it = q.shift();
+    if (first) { onFirst?.(it, ok); if (!ok) wrong.push(it); }
+    if (ok || !again) done++;
+    else q.splice(Math.min(3, q.length), 0, { ...it, again: true });
+  };
+  const foot = (html, label = '继续') => { $('.act').innerHTML = `${html}<button class="btn" data-act="go">${label}</button>`; $('.act').scrollIntoView({ block: 'end' }); };
+  const hear = (it, big) => (it.a ? `<button class="${big ? 'hear' : 'chip'}" data-act="hear" aria-label="听录音">${SPK}${big ? '' : ' 听录音'}</button>` : '');
+  const play = it => say(it.a, it.say);
+  const show = (html, it, extra = {}) => screen(html, { quit: onQuit, hear: () => play(it), go: next, ...extra }, { focus: true });
+
+  const VIEW = {
+    pick(it) {
+      const order = it.o.length > 2 && !it.keep ? shuffle(it.o.map((_, i) => i)) : it.o.map((_, i) => i);
+      show(`${head()}<div class="qa">${info(it.info)}<div class="qt">${mixed(it.q)}</div>${hear(it, true)}${it.note ? `<p class="soft small">${ruby(it.note)}</p>` : ''}</div>
+        <div class="olist">${order.map(i => `<button class="ob" data-act="pick" data-i="${i}">${/^[对错]$/.test(it.o[i]) ? it.o[i] : `<span class="ja" lang="ja">${ruby(it.o[i])}</span>`}</button>`).join('')}</div><div class="act"></div>`, it, {
+        pick: (d, b) => {
+          const ok = +d.i === it.ans;
+          $$('.ob').forEach(o => { o.disabled = true; if (+o.dataset.i === it.ans) o.classList.add('ok'); });
+          if (!ok) b.classList.add('no');
+          answer(ok);
+          foot(verdict(ok, it.why ? `<span>${ruby(it.why)}</span>` : ''));
+        },
+      });
+      if (it.a) play(it);
+    },
+    order(it) {
+      bank = shuffle([...it.tiles, ...it.extra]);
+      build(it, `${it.lead ? `<p class="ja lead" lang="ja">${ruby(it.lead)}</p><p class="soft small">写出问句：${esc(it.cn)}</p>` : `<div class="qt">${esc(it.cn)}</div><p class="soft small">点下面的词，排成日语。有多余的词。</p>`}`, c => isRight(it, c),
+        `<span class="ja big-a" lang="ja">${ruby(it.tiles.join(' '))}</span>${it.why ? `<span>${ruby(it.why)}</span>` : ''}`);
+    },
+    kana(it) {
+      bank = kanaTiles(it.r);
+      build(it, `<div class="qt">${it.cn ? esc(it.cn) : `<span class="ja" lang="ja">${esc(plain(it.w))}</span>`}</div><p class="soft small">${it.cn ? '用日语怎么说？点假名拼出来。' : '怎么读？点假名拼出来。'}</p>`, c => norm(c.join('')) === norm(it.r),
+        `<span class="big-a">${pitchHtml(it.r, it.p)}${plain(it.w) === it.r ? '' : `　<span class="ja" lang="ja">${esc(plain(it.w))}</span>`}</span>`);
+    },
+    self(it) {
+      show(`${head()}<div class="qa"><div class="qt">${mixed(it.q)}</div>${hear(it, true)}${it.note ? `<p class="soft small">${ruby(it.note)}</p>` : ''}<div class="ref"></div></div>
+        <div class="act"><button class="btn" data-act="show">看答案</button></div>`, it, {
+        show: () => {
+          $('.ref').innerHTML = it.refHtml || `<div>${mixed(it.ref)}</div>`;
+          $('.act').innerHTML = '<div class="row"><button class="btn bad" data-act="miss">没说对</button><button class="btn" data-act="got">说对了</button></div>';
+        },
+        miss: () => { answer(false); next(); },
+        got: () => { answer(true); next(); },
+      });
+      if (it.a || it.say) play(it);
+    },
+  };
+  // 点字块拼答案
+  function build(it, title, right, ans) {
+    const paint = () => {
+      $('.slot').innerHTML = chosen.map((i, n) => `<button class="tile ja" lang="ja" data-act="back" data-n="${n}">${ruby(bank[i])}</button>`).join('') || '<span class="soft small">点字块放到这里，点错了再点一下拿回去</span>';
+      $$('.bank .tile').forEach((b, i) => { b.disabled = chosen.includes(i); });
+      $('[data-act=check]').disabled = !chosen.length;
+    };
+    show(`${head()}<div class="qa">${title}</div><div class="slot"></div><div class="bank">${bank.map((t, i) => `<button class="tile ja" lang="ja" data-act="put" data-i="${i}">${ruby(t)}</button>`).join('')}</div><div class="act"><button class="btn" data-act="check">对答案</button></div>`, it, {
+      put: d => { chosen.push(+d.i); paint(); },
+      back: d => { if ($('.slot').classList.contains('end')) return; chosen.splice(+d.n, 1); paint(); },
+      check: () => {
+        const ok = right(chosen.map(i => bank[i]));
+        $('.slot').classList.add('end', ok ? 'ok' : 'no');
+        $$('.bank .tile').forEach(b => { b.disabled = true; });
+        answer(ok);
+        foot(verdict(ok, ans));
+        if (it.a || it.say) play(it);
+      },
+    });
+    paint();
+  }
+  next();
+}
+
+export const finish = (title, text, extra, back) => screen(`<div class="done">${HANAMARU}<h1>${title}</h1><p class="soft">${text}</p>${extra}</div><div class="act" style="margin-top:auto"><button class="btn" data-act="ok">好</button></div>`, { ok: back }, { focus: true });

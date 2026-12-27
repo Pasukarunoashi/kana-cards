@@ -27,8 +27,14 @@ async function url(file) {
 }
 // iPhone 要求第一次播放发生在点击里，先放一小段静音解锁
 let ctx;
+let recording = false;
+// 录音时要换成能收音的模式，录完换回来
+export function setRecording(on) {
+  recording = on;
+  if (navigator.audioSession) try { navigator.audioSession.type = on ? 'play-and-record' : 'playback'; } catch {}
+}
 export function unlock() {
-  if (navigator.audioSession) try { navigator.audioSession.type = 'playback'; } catch {}
+  if (navigator.audioSession && !recording) try { navigator.audioSession.type = 'playback'; } catch {}
   const AC = window.AudioContext || window.webkitAudioContext;
   if (AC) { ctx ||= new AC(); if (ctx.state !== 'running') ctx.resume().catch(() => {}); }
   if (el.src) return;
@@ -46,11 +52,12 @@ export function stop() {
 }
 
 // 返回 true 播完，false 被打断，'fail' 放不出来
-async function playFile(file, my, onTime) {
+async function playFile(file, my, onTime, rate = 1) {
   const u = await url(file);
   if (my !== token) return false;
   if (!u) return 'fail';
   el.src = u;
+  el.defaultPlaybackRate = el.playbackRate = rate;
   const err = await new Promise(done => {
     let raf;
     const end = e => { cancelAnimationFrame(raf); el.onended = el.onerror = el.onpause = null; done(e); };
@@ -61,22 +68,22 @@ async function playFile(file, my, onTime) {
     el.play().then(() => onTime && tick(), e => end(e.name));
   });
   if (my !== token) return false;
-  return err ? playBuffer(file, my, onTime) : true;
+  return err ? playBuffer(file, my, onTime, rate) : true;
 }
 // 上面的方式放不出来时，换一条路再试
-async function playBuffer(file, my, onTime) {
+async function playBuffer(file, my, onTime, rate) {
   if (!ctx) return 'fail';
   try {
     if (ctx.state !== 'running') await Promise.race([ctx.resume(), new Promise(r => setTimeout(r, 500))]);
     if (ctx.state !== 'running') return 'fail';
     const b = await ctx.decodeAudioData((await getFile(file)).slice(0));
     if (my !== token) return false;
-    node = ctx.createBufferSource(); node.buffer = b; node.connect(ctx.destination);
+    node = ctx.createBufferSource(); node.buffer = b; node.playbackRate.value = rate; node.connect(ctx.destination);
     const t0 = ctx.currentTime;
     await new Promise(done => {
       const n = node;
       n.onended = done; n.start();
-      const tick = () => { if (my !== token || ctx.currentTime - t0 > b.duration) return done(); onTime?.(ctx.currentTime - t0); requestAnimationFrame(tick); };
+      const tick = () => { if (my !== token || (ctx.currentTime - t0) * rate > b.duration) return done(); onTime?.(ctx.currentTime - t0); requestAnimationFrame(tick); };
       tick();
     });
     return my === token;
@@ -87,13 +94,13 @@ function jaVoice() {
   const v = speechSynthesis.getVoices().filter(x => /^ja/i.test(x.lang));
   return v.find(x => /kyoko|o-ren|nanami|haruka/i.test(x.name)) || v[0];
 }
-function speak(text, my, wasBusy) {
+function speak(text, my, wasBusy, rate = 1) {
   const S = window.speechSynthesis;
   if (!S) return Promise.resolve('fail');
   return new Promise(done => {
     const u = new SpeechSynthesisUtterance(text);
     const voice = jaVoice();
-    u.lang = 'ja-JP'; u.rate = .85;
+    u.lang = 'ja-JP'; u.rate = .85 * rate;
     if (voice) u.voice = voice;
     let started = false;
     const timer = setTimeout(() => { if (!started) done(my === token ? 'fail' : false); }, 2500);
@@ -108,12 +115,25 @@ function speak(text, my, wasBusy) {
   });
 }
 // key 例：'k:あ' 'w:あい'；返回 true 播完，false 被打断，'fail' 放不出来
-export async function play(key, text) {
+export async function play(key, text, rate) {
   const S = window.speechSynthesis, busy = !!S && (S.speaking || S.pending);
   stop();
   const my = token;
-  if (index.has(key)) return playFile(index.get(key), my);
-  return speak(text ?? key.slice(2), my, busy);
+  if (index.has(key)) return playFile(index.get(key), my, null, rate);
+  return speak(text ?? key.slice(2), my, busy, rate);
+}
+// 放自己刚录的声音
+export async function playBlob(blob) {
+  stop();
+  const my = token, u = URL.createObjectURL(blob);
+  el.src = u; el.defaultPlaybackRate = el.playbackRate = 1;
+  const r = await new Promise(done => {
+    el.onended = () => done(true); el.onerror = () => done('fail'); el.onpause = () => my !== token && done(false);
+    el.play().catch(() => done('fail'));
+  });
+  el.onended = el.onerror = el.onpause = null;
+  URL.revokeObjectURL(u);
+  return r;
 }
 export async function playLine(key, onTime) {
   stop();

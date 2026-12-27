@@ -33,8 +33,8 @@ export function toast(msg) {
   clearTimeout(tt);
   tt = setTimeout(() => t.classList.remove('on'), 3200);
 }
-export async function say(key, text) {
-  const r = await audio.play(key, text);
+export async function say(key, text, rate) {
+  const r = await audio.play(key, text, rate);
   if (r === 'fail') toast(audio.isRecorded(key) ? '录音没放出来，请再点一次发音' : '手机语音没有响应，请在“我的”里导入发音包');
   return r;
 }

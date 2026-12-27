@@ -7,6 +7,7 @@ import { importPack } from './pack.js';
 import { dayKey, daysBetween, due, learned, nextBatch, perDay, leftToday, forecast, MAX_PER_DAY, doneSets, pickRound, emptyProgress } from './srs.js';
 import { startLearn, startReview, browse, allCards } from './study.js';
 import { table } from './table.js';
+import { lessonList, startWordReview, dueWords, nextStep, openLesson } from './lesson.js';
 
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const fake = local && new URLSearchParams(location.search).get('today'); // 测试时可以改日期
@@ -19,7 +20,7 @@ const app = {
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 
-const TABS = { today: ['今天', today], table: ['横竖练习', () => table(app)], me: ['我的', me] };
+const TABS = { today: ['今天', today], lesson: ['课文', () => lessonList(app)], table: ['横竖练习', () => table(app)], me: ['我的', me] };
 let updated = false; // 新版程序已经下载好，等不在做题时再换
 function go(id) {
   if (updated) return location.reload();
@@ -52,7 +53,7 @@ function planPanel(p, t) {
 async function today() {
   const p = app.p, t = app.today(), d = due(p, t), n = learned(p).length;
   const left = leftToday(p, t), fresh = left > 0, g = nextBatch(p, fresh ? left : perDay(p)), sets = doneSets(p), full = sets.flatMap(s => s.all);
-  const noPack = !(await store.listPacks()).length;
+  const noPack = !(await store.listPacks()).some(x => x.id === 'kana-voice');
   let head = '', main = '';
   if (d.length) {
     head = `先复习 ${d.length} 个`;
@@ -69,7 +70,11 @@ async function today() {
     head = '今天没有要复习的';
     main = `<p class="soft">${wait ? `下次复习在${wait === 1 ? '明天' : ` ${wait} 天后`}。` : ''}${g ? '' : `${n} 个假名都学完了，可以整套复习，或者练横竖。`}</p><button class="btn" data-act="go-table">练一练横竖</button>`;
   }
-  screen(`${installNote()}${noPack && !(isIOS && !standalone()) ? '<div class="note"><b>还没有导入发音包</b>没有它，听音选字可能没有声音。<br><button class="link" data-act="go-me">去导入</button></div>' : ''}<h1>${head}</h1><div class="panel" style="margin-top:12px">${main}</div>${planPanel(p, t)}
+  const dw = await dueWords(app), step = await nextStep(app);
+  const wordsFirst = dw.length && !d.length && !(g && fresh); // 假名没有要做的，就把单词放到最上面
+  if (wordsFirst) head = '今天复习单词';
+  const lessonPanel = dw.length || step ? `<div class="panel"><b>${dw.length ? `复习单词 ${dw.length} 个` : `第 ${step.no} 课`}</b><p class="soft">${dw.length ? '看中文写日语，听日语说中文。' : `接着做：${step.name}`}</p><button class="btn ${d.length || (g && fresh) ? 'quiet' : ''}" data-act="${dw.length ? 'words' : 'lesson'}">${dw.length ? '开始复习单词' : '继续'}</button></div>` : '';
+  screen(`${installNote()}${noPack && !(isIOS && !standalone()) ? '<div class="note"><b>还没有导入发音包</b>没有它，听音选字可能没有声音。<br><button class="link" data-act="go-me">去导入</button></div>' : ''}<h1>${head}</h1>${wordsFirst ? lessonPanel : ''}<div class="panel" style="margin-top:12px">${main}</div>${wordsFirst ? '' : lessonPanel}${planPanel(p, t)}
     ${full.length ? `<div class="panel"><b>整套复习</b><p class="soft">${sets.length > 1 ? sets.map(s => s.name).join('、') + '一起考，' : ''}平假名和片假名混着出，常错的多出现。</p><div class="row"><button class="btn quiet" data-act="round">来 15 个</button><button class="btn quiet" data-act="full">全部 ${full.length} 个</button></div></div>` : ''}
     <h2>记住了多少</h2>${map(p, t)}
     <div class="legend"><span><b style="background:color-mix(in srgb,var(--h) 22%,var(--card))"></b>刚学</span><span><b style="background:var(--h)"></b>记牢了</span><span><b style="box-shadow:0 0 0 2px var(--red)"></b>该复习</span></div>
@@ -81,6 +86,8 @@ async function today() {
     browse: () => browse(app, ALL.filter(k => p.kana[k])),
     all: () => allCards(app),
     plan: () => go('me'),
+    words: () => startWordReview(app, dw),
+    lesson: () => { go('lesson'); openLesson(app, step.id); },
     'go-table': () => go('table'),
     'go-me': () => go('me'),
   });
@@ -131,7 +138,7 @@ async function me() {
       const d = JSON.parse(await f.text());
       if (d.app !== 'gojuon' || typeof d.progress?.kana !== 'object') throw 0;
       const a = Object.keys(d.progress.kana).length, now = learned(app.p).length;
-      if (!confirm(`备份里学过 ${a} 个假名，现在的记录有 ${now} 个。用备份替换现在的记录吗？`)) return;
+      if (!confirm(`备份里学过 ${a} 个假名、${Object.keys(d.progress.words || {}).length} 个单词，现在的记录有 ${now} 个假名、${Object.keys(app.p.words).length} 个单词。用备份替换现在的记录吗？`)) return;
       app.p = Object.assign(emptyProgress(), d.progress);
       await app.save(); setDay(0); toast('记录恢复好了');
     } catch { toast('这个文件不是学习记录的备份'); }
@@ -158,6 +165,7 @@ async function backup() {
     return;
   }
   navigator.storage?.persist?.();
+  app.go = go;
   go('today');
   // 隔天再打开时，回到首页并刷新要复习的内容
   let day = app.today();

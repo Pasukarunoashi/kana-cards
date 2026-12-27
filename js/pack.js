@@ -34,7 +34,7 @@ export async function importPack(file) {
   const j = files.get('pack.json');
   if (!j) throw new Error('这个压缩文件里没有学习内容，请确认选的是内容包。');
   const meta = JSON.parse(new TextDecoder().decode(j));
-  if (meta.format !== 1) throw new Error('这个内容包需要更新版本的软件。请先联网打开一次软件，再导入。');
+  if (![1, 2].includes(meta.format)) throw new Error('这个内容包需要更新版本的软件。请先联网打开一次软件，再导入。');
   if (!/^[\w-]+$/.test(meta.id || '')) throw new Error('这个内容包缺少编号，不能导入。');
   files.delete('pack.json');
   meta.size = file.size;

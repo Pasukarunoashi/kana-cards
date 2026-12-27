@@ -16,7 +16,7 @@ export function daysBetween(a, b) {
   return Math.round((f(b) - f(a)) / 864e5);
 }
 
-export const emptyProgress = () => ({ v: 1, kana: {}, log: {}, lines: {}, best: {}, perDay: 5 });
+export const emptyProgress = () => ({ v: 1, kana: {}, log: {}, lines: {}, best: {}, perDay: 5, words: {}, lesson: {} });
 
 export function learn(p, k, today) {
   if (p.kana[k]) return;
@@ -34,6 +34,8 @@ export function grade(p, k, ok, today) {
   }
   // 没到期时答对（整套复习）不提前推进，免得一天之内连跳几级
 }
+// 单词和假名用同一套复习安排，只是存在另一格里
+export const words = p => ({ kana: p.words });
 export const due = (p, today) => Object.keys(p.kana).filter(k => p.kana[k].due && p.kana[k].due <= today);
 export const learned = p => Object.keys(p.kana);
 
