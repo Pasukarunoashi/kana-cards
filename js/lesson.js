@@ -7,7 +7,7 @@ import { words as W, learn, grade, due, shuffle } from './srs.js';
 import { drill, finish, ruby, plain, speakText, pitchHtml, setWords, sent, pieces, SP } from './drill.js';
 
 export async function lessons() {
-  return (await store.listPacks()).flatMap(p => (p.lessons || []).map(L => ({ ...L, pack: p.id, at: p.imported, cast: p.cast, story: p.story }))).sort((a, b) => a.no - b.no);
+  return (await store.listPacks()).flatMap(p => (p.lessons || []).map((L, i) => ({ ...L, pack: p.id, at: p.imported, cast: p.cast, story: p.story, first: !i }))).sort((a, b) => a.no - b.no);
 }
 // 内容包里的图：先放占位，再从手机里读出来
 const urls = new Map();
@@ -41,13 +41,13 @@ const learnedGroups = (app, L) => L.groups.filter(g => g.words.every(id => app.p
 function steps(app, L) {
   const r = rec(app, L.id), d = r.done, g = learnedGroups(app, L), items = L.quiz.flatMap(q => q.items), n = items.filter(x => d['q:' + x.id]).length;
   return [
-    { id: 'cast', name: '出场人物', sub: '先认识一下课文里的人', ok: d.cast, hide: !L.cast },
+    { id: 'cast', name: '出场人物', sub: '先认识一下课文里的人', ok: d.cast, hide: !L.cast || !L.first },
     { id: 'sounds', name: '促音和长音', sub: '先分清拍子，单词里到处都是', ok: d.sounds, hide: !L.sounds },
     { id: 'words', name: '单词', sub: g < L.groups.length ? `${L.groups.length} 组，学完 ${g} 组` : `${L.words.length} 个都学过了`, ok: g === L.groups.length },
     { id: 'grammar', name: '语法', sub: `${L.grammar.length} 点，看懂后用自己的话写一遍`, ok: d.grammar },
     { id: 'listen', name: '听和说', sub: '先只听，再一句一句跟着说', ok: d.listen },
     { id: 'recite', name: '读和背', sub: '一点点遮住，直到能背出来', ok: d.recite },
-    { id: 'write', name: '写', sub: '看中文写日语，再写一段自我介绍', ok: d.write },
+    { id: 'write', name: '写', sub: `看中文写日语，再${L.compose.name}`, ok: d.write },
     { id: 'quiz', name: '习题', sub: n ? `${items.length} 题，做了 ${n} 题` : `${L.quiz.map(q => q.name).join('、')}，共 ${items.length} 题`, ok: n === items.length },
   ].filter(s => !s.hide);
 }
@@ -207,15 +207,15 @@ export async function startWordReview(app, ids) {
 
 // ---------- 语法 ----------
 function grammar(app, L, home) {
-  const r = rec(app, L.id), n = L.grammar.length;
+  const r = rec(app, L.id), n = L.grammar.length, tables = L.tables || (L.table ? [L.table] : []);
   screen(`${top()}<h1>语法</h1>${L.grammar.map((g, i) => `<section class="panel gr"><h3 class="ja" lang="ja">${i + 1}　${ruby(g.name)}</h3>${g.mean ? `<p class="mean">${esc(g.mean)}</p>` : ''}<p>${esc(g.text)}</p>
       ${g.ex.map((x, j) => `<button class="exl" data-act="say" data-i="${i}" data-j="${j}"><span class="ja" lang="ja">${sent(x.ja)}</span><span class="soft small">${esc(x.cn)}</span>${SPK}</button>`).join('')}
       ${g.ask ? `<label class="own"><span class="small">${esc(g.ask)}</span><textarea data-g="${g.id}" rows="2" placeholder="写给以后的自己看">${esc(r.note[g.id] || '')}</textarea></label>` : ''}</section>`).join('')}
-    ${L.table ? `<h2>${esc(L.table.name)}</h2><p class="soft">${ruby(L.table.text)}</p><div class="panel tb">${L.table.rows.map((x, i) => `<button data-act="tb" data-i="${i}"><span class="ja" lang="ja">${ruby(x[0])}</span><span class="soft small">${esc(x[1])}</span><span class="ja" lang="ja">${ruby(x[2])}</span><span class="soft small">${esc(x[3])}</span></button>`).join('')}</div>` : ''}
+    ${tables.map((t, k) => `<h2>${esc(t.name)}</h2><p class="soft">${ruby(t.text)}</p><div class="panel tb">${t.rows.map((x, i) => `<button data-act="tb" data-k="${k}" data-i="${i}"><span class="ja" lang="ja">${ruby(x[0])}</span><span class="soft small">${esc(x[1])}</span><span class="ja" lang="ja">${ruby(x[2])}</span><span class="soft small">${esc(x[3])}</span></button>`).join('')}</div>`).join('')}
     <div class="act"><button class="btn" data-act="ok">${n} 点都看懂了</button></div>`, {
     quit: home,
     say: d => listen1(L.grammar[d.i].ex[d.j]),
-    tb: d => { const x = L.table.rows[d.i]; say('-', `${speakText(x[0])}。${speakText(x[2])}`); },
+    tb: d => { const x = tables[d.k].rows[d.i]; say('-', `${speakText(x[0])}。${speakText(x[2])}`); },
     ok: async () => { await finishStep(app, L, 'grammar'); home(); },
   }, { focus: true });
   keepNotes(app, r);
@@ -360,7 +360,7 @@ function recite(app, L, home, state = { t: 0, lv: 0 }) {
 function write(app, L, home) {
   const r = rec(app, L.id), c = L.compose;
   screen(`${top()}<h1>写</h1><div class="panel"><b>看中文写日语</b><p class="soft">${L.write.length} 句，都是课文里的意思。点字块排成句子。</p><button class="btn" data-act="go">${r.done.tiles ? '再写一遍' : '开始'}</button></div>
-    <div class="panel"><b>${esc(c.name)}</b><p class="soft">${esc(c.text)}</p><textarea data-g="compose" rows="5" lang="ja" placeholder="はじめまして。">${esc(r.note.compose || '')}</textarea>
+    <div class="panel"><b>${esc(c.name)}</b><p class="soft">${esc(c.text)}</p><textarea data-g="compose" rows="5" lang="ja" placeholder="${esc(c.ph || 'はじめまして。')}">${esc(r.note.compose || '')}</textarea>
       <button class="btn quiet" data-act="sample">看参考写法</button><div class="sample" hidden>${c.sample.map((x, i) => `<button class="exl" data-act="say" data-i="${i}"><span class="ja" lang="ja">${sent(x.ja)}</span><span class="soft small">${esc(x.cn)}</span>${SPK}</button>`).join('')}</div>
       <button class="btn" data-act="ok">写好了</button></div>`, {
     quit: home,

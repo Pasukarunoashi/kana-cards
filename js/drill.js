@@ -32,7 +32,7 @@ export function setWords(ws) {
       }
     }
     units.at(-1).h += pitchNum(w.p);
-    return { at, units, mixed };
+    return { at, units, mixed, no: w.no };
   }).filter(Boolean).sort((a, b) => b.at.length - a.at.length);
 }
 const EDGE = /[\s「」『』（）。、，,？?！!―…／：:]/;
@@ -46,6 +46,7 @@ function find(at, i) {
     }
     if (k < w.at.length) continue;
     const next = at[j], after = at.slice(j, j + 3).map(a => a.b).join('');
+    if (w.no && after.startsWith(w.no)) continue; // だれも……ません 的音调和 だれ 不同
     if (w.mixed ? (w.at[0].r && prev?.r) || (w.at.at(-1).r && next?.r) // 和别的汉字连成了更长的词
       : (prev && !EDGE.test(prev.b)) || (next && !EDGE.test(next.b) && !/^([はがをにへとでものやかよねだじ]|さん|ちゃん|くん)/.test(after))) continue;
     return { w, end: j, gaps };
