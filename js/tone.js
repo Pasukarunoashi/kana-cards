@@ -17,8 +17,8 @@ const W = {
   コーヒー: [3, '咖啡', ''], クリスマス: [3, '圣诞节', ''], きょう: [1, '今天', '今日'], しんぶん: [0, '报纸', '新聞'],
 };
 const word = k => { const [p, zh, kj] = W[k]; return { r: k, p, zh, kj, key: 'w:' + k }; };
-const HASHI = [{ r: 'はし', p: 1, zh: '筷子', kj: '箸', ga: true }, { r: 'はし', p: 2, zh: '桥', kj: '橋', ga: true }];
-const HANA = [{ r: 'はな', p: 0, zh: '鼻子', kj: '鼻', ga: true }, { r: 'はな', p: 2, zh: '花', kj: '花', ga: true }];
+const HASHI = [{ r: 'はし', p: 1, zh: '筷子', kj: '箸', ga: true, key: 'w:箸が' }, { r: 'はし', p: 2, zh: '桥', kj: '橋', ga: true, key: 'w:橋が' }];
+const HANA = [{ r: 'はな', p: 0, zh: '鼻子', kj: '鼻', ga: true, key: 'w:鼻が' }, { r: 'はな', p: 2, zh: '花', kj: '花', ga: true, key: 'w:花が' }];
 
 const levels = (r, p, ga) => [...pitch(r, p).map(m => m.hi), ...(ga ? [p === 0] : [])];
 const roma = m => (m === 'ー' ? '拖长' : ROMAJI[toHira(m)] || '');
@@ -45,7 +45,7 @@ export function toneGuide(app, back) {
   const card = (w, note = '') => {
     const i = items.push(w) - 1, hi = levels(w.r, w.p, w.ga);
     return `<div class="tc" data-n="${i}"><div class="tl">${fig(morae(w.r), hi, w.ga)}<div class="tw">${pitchHtml(w.r, w.p)}<span class="soft small">${w.kj ? `<span class="ja" lang="ja">${w.kj}</span>　` : ''}${w.zh}</span><b>${say2(hi.slice(0, morae(w.r).length))}${w.ga ? `，<span>が${hi.at(-1) ? '高' : '低'}</span>` : ''}</b></div></div>
-      ${note ? `<p class="small soft">${note}</p>` : ''}<div class="row">${w.key ? `<button class="chip" data-act="hear" data-i="${i}">${SPK} 听单词</button>` : ''}<button class="chip" data-act="hum" data-i="${i}">${HUM} 哼一遍</button></div></div>`;
+      ${note ? `<p class="small soft">${note}</p>` : ''}<div class="row">${w.key && (!w.ga || audio.isRecorded(w.key)) ? `<button class="chip" data-act="hear" data-i="${i}">${SPK} ${w.ga ? '听接 が' : '听单词'}</button>` : ''}<button class="chip" data-act="hum" data-i="${i}">${HUM} 哼一遍</button></div></div>`;
   };
   const beats = k => `<button class="bt" data-act="word" data-w="${k}"><span>${morae(k).map(m => `<i class="ja" lang="ja">${m}</i>`).join('')}</span><span class="soft small">${morae(k).length} 拍，${W[k][1]} ${SPK}</span></button>`;
   let num = 0;

@@ -75,6 +75,7 @@ export async function lessonList(app) {
 export async function openLesson(app, id) {
   const all = await lessons(), L = all.find(x => x.id === id);
   if (!L) return lessonList(app);
+  audio.warm(L.id + ':', 'cast:'); // 这一课的录音先准备好
   setWords(all.filter(x => x.no <= L.no).flatMap(x => x.words)); // 句子里学过的生词都标音调
   const home = () => openLesson(app, id), r = rec(app, id), miss = missed(app, L), items = L.quiz.flatMap(q => q.items), bad = items.filter(x => r.wrong[x.id]);
   const known = L.words.filter(w => app.p.words[w.id]);
@@ -101,10 +102,11 @@ const top = (label = '返回') => `<div class="bar"><button data-act="quit">${la
 // ---------- 出场人物 ----------
 function cast(app, L, home) {
   const all = people(L);
+  audio.warm('cast:');
   show(`${top()}<h1>出场人物</h1><p>${esc(L.story || '')}</p>${L.cast.map(g => `<h2>${esc(g.name)}</h2>${g.people.map(p => `<button class="panel person" data-act="say" data-i="${all.indexOf(p)}">${pic(L, p.img, 'pp', p.cn)}<span><span class="ja nm" lang="ja">${ruby(p.ja)}</span><b>${esc(p.cn)} ${SPK}</b><span class="soft small">${esc(p.role)}</span><span class="small">${esc(p.text)}</span></span></button>`).join('')}`).join('')}
     <div class="act"><button class="btn" data-act="ok">都认识了</button></div>`, {
     quit: home,
-    say: d => say('-', all[d.i].say),
+    say: d => say(all[d.i].a || '-', all[d.i].say),
     ok: async () => { await finishStep(app, L, 'cast'); home(); },
   }, { focus: true });
 }
@@ -215,7 +217,7 @@ function grammar(app, L, home) {
     <div class="act"><button class="btn" data-act="ok">${n} 点都看懂了</button></div>`, {
     quit: home,
     say: d => listen1(L.grammar[d.i].ex[d.j]),
-    tb: d => { const x = tables[d.k].rows[d.i]; say('-', `${speakText(x[0])}。${speakText(x[2])}`); },
+    tb: d => { const x = tables[d.k].rows[d.i]; say(tables[d.k].a?.[d.i] || '-', `${speakText(x[0])}。${speakText(x[2])}`); },
     ok: async () => { await finishStep(app, L, 'grammar'); home(); },
   }, { focus: true });
   keepNotes(app, r);

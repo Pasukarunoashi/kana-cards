@@ -390,3 +390,20 @@ rt .pm.drop::after { width: 1px; height: 4px; top: -1px; }
 .fb .tc { border: 0; margin: 0; padding: 4px 0 0; }
 .tw b span { white-space: nowrap; }
 @media (max-height: 700px) { .tq { display: none; } }
+
+/* 左滑返回、小标题定位 */
+#swipe { position: fixed; left: 0; top: 50%; z-index: 8; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--card); color: var(--soft); box-shadow: var(--shadow); border: 1px solid var(--line); opacity: 0; pointer-events: none; transform: translate(-46px, -50%); transition: transform .18s, opacity .18s; }
+#swipe.drag { transition: none; }
+#swipe.on { background: var(--h); color: var(--card); border-color: var(--h); }
+#knob { position: fixed; left: 0; z-index: 4; width: 24px; height: 52px; touch-action: none; display: flex; align-items: center; justify-content: flex-start; padding-left: 3px; }
+#knob[hidden], #idx[hidden] { display: none; }
+#knob i { width: 9px; height: 44px; border-radius: 5px; background: var(--h); opacity: .5; transition: width .12s, opacity .12s; }
+#knob:hover i, .indexing #knob i { width: 13px; opacity: 1; }
+#idx { position: fixed; z-index: 7; width: min(290px, calc(100vw - 60px)); overflow: hidden auto; padding: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 6px 30px rgb(0 0 0 / .28); }
+#idx button { display: block; width: 100%; padding: 0 12px; border-radius: 9px; text-align: left; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--ja); }
+#idx .end { color: var(--soft); }
+#idx .on { background: var(--h); color: var(--card); font-weight: 600; }
+@media (prefers-color-scheme: dark) { #idx .on, #swipe.on { color: #0d1820; } }
+.here { animation: here 1.1s ease-out; }
+@keyframes here { from { background-color: var(--h-bg); box-shadow: 0 0 0 6px var(--h-bg); } }
+@media (prefers-reduced-motion: reduce) { .here { animation: none; } #swipe { transition: none; } }

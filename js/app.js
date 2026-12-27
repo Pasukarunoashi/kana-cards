@@ -110,7 +110,7 @@ async function me() {
     <h2>音效</h2><div class="panel"><div class="kv"><span><b>答对音效</b><br><span class="soft small">答对时响一声“叮咚”</span></span><button class="chip" data-act="ding" role="switch"></button></div></div>
     <h2>学习记录</h2><div class="panel"><p class="soft">记录只存在这台手机上。建议偶尔备份，换手机时也能用。</p>
       <div class="row"><button class="btn quiet" data-act="backup">备份</button><button class="btn quiet" data-act="restore">恢复</button></div></div>
-    <h2>说明</h2><p class="small soft">笔顺数据来自 KanjiVG（kanjivg.tagaini.net），作者 Ulrich Apel，按 CC BY-SA 3.0 使用。单词上的红线表示音调，线在上面的地方念高，折下来的地方开始念低。后面的数字是第几拍后降下来，⓪ 是一直不降。首页的“音调怎么读”里有讲解。${ver ? `<br>程序第 ${ver} 版。` : ''}</p>
+    <h2>说明</h2><p class="small soft">笔顺数据来自 KanjiVG（kanjivg.tagaini.net），作者 Ulrich Apel，按 CC BY-SA 3.0 使用。单词上的红线表示音调，线在上面的地方念高，折下来的地方开始念低。后面的数字是第几拍后降下来，⓪ 是一直不降。首页的“音调怎么读”里有讲解。没有真人录音的词句是用 VOICEVOX 合成的（VOICEVOX:No.7、VOICEVOX:青山龍星）。从屏幕左边往右滑可以返回；内容长的页面，左侧的小块可以跳到各个小标题。${ver ? `<br>程序第 ${ver} 版。` : ''}</p>
     <input type="file" id="f-pack" hidden><input type="file" id="f-back" accept=".json,application/json" hidden>`, {
     test: () => say('k:あ'),
     less: () => setDay(-1), more: () => setDay(1),
@@ -174,6 +174,7 @@ async function backup() {
   navigator.storage?.persist?.();
   app.go = go;
   go('today');
+  setTimeout(() => audio.warm('k:', 'w:'), 800);
   // 隔天再打开时，回到首页并刷新要复习的内容
   let day = app.today();
   document.addEventListener('visibilitychange', () => {

@@ -4,7 +4,7 @@ import { listPacks, getFile } from './store.js';
 const el = new Audio();
 el.preload = 'auto';
 const index = new Map(), lines = new Map(), urls = new Map();
-let token = 0;
+let token = 0, cut = null; // cut：把正在放的那一段收尾
 
 export async function reload() {
   index.clear(); lines.clear();
@@ -24,6 +24,15 @@ async function url(file) {
     urls.set(file, URL.createObjectURL(new Blob([buf], { type: 'audio/mp4' })));
   }
   return urls.get(file);
+}
+// 提前把录音准备好，点下去就能马上放。prefix 例：'k:' 'bj1-01:'
+let warming = 0;
+export async function warm(...prefix) {
+  const my = ++warming;
+  for (const [k, f] of index) {
+    if (my !== warming) return;
+    if (prefix.some(p => k.startsWith(p)) && !urls.has(f)) await url(f).catch(() => {});
+  }
 }
 // iPhone 要求第一次播放发生在点击里，先放一小段静音解锁
 let ctx;
@@ -60,6 +69,7 @@ export function ding() {
 let node;
 export function stop() {
   token++;
+  cut?.();
   el.pause();
   if (node) { node.onended = null; try { node.stop(); } catch {} node = null; }
   const S = window.speechSynthesis;
@@ -69,14 +79,15 @@ export function stop() {
 
 // 返回 true 播完，false 被打断，'fail' 放不出来
 async function playFile(file, my, onTime, rate = 1) {
-  const u = await url(file);
+  const u = urls.get(file) || await url(file); // 准备好的不用等，播放还在点击的那一刻里
   if (my !== token) return false;
   if (!u) return 'fail';
   el.src = u;
   el.defaultPlaybackRate = el.playbackRate = rate;
   const err = await new Promise(done => {
     let raf;
-    const end = e => { cancelAnimationFrame(raf); el.onended = el.onerror = el.onpause = null; done(e); };
+    const end = e => { cancelAnimationFrame(raf); el.onended = el.onerror = el.onpause = null; cut = null; done(e); };
+    cut = () => end();
     const tick = () => { if (my !== token) return end(); onTime?.(el.currentTime); raf = requestAnimationFrame(tick); };
     el.onended = () => end();
     el.onerror = () => end('error');

@@ -1,4 +1,5 @@
 import * as audio from './audio.js';
+import { refresh } from './nav.js';
 
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -6,6 +7,10 @@ export const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)}
 export const SPK = '<svg class="spk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.3a8 8 0 0 1 0 11.4"/></svg>';
 
 let handlers = {};
+// 返回上一页时回到原来的位置
+const spots = new Map();
+let leaving = false;
+const pageKey = () => ['.bar', 'h1'].map(q => $('#view > ' + q)?.textContent || '').join('|');
 // 换一屏：html 是内容，on 是 data-act 对应的处理函数
 export function screen(html, on, { focus = false } = {}) {
   audio.stop();
@@ -13,8 +18,11 @@ export function screen(html, on, { focus = false } = {}) {
   $('#toast').classList.remove('on');
   document.body.classList.toggle('focus', focus);
   const v = $('#view');
+  if (v.firstElementChild) spots.set(pageKey(), v.scrollTop);
   v.innerHTML = html;
-  v.scrollTop = 0;
+  v.scrollTop = leaving ? spots.get(pageKey()) || 0 : 0;
+  leaving = false;
+  refresh();
 }
 export function update(sel, html) { const e = $(sel); if (e) e.innerHTML = html; }
 
@@ -22,6 +30,7 @@ document.addEventListener('click', e => {
   audio.unlock();
   const b = e.target.closest('[data-act]');
   if (!b || b.disabled) return;
+  leaving = b.matches('.bar [data-act=quit], .bar [data-act=back]');
   handlers[b.dataset.act]?.(b.dataset, b);
 });
 
@@ -35,7 +44,7 @@ export function toast(msg) {
 }
 export async function say(key, text, rate) {
   const r = await audio.play(key, text, rate);
-  if (r === 'fail') toast(audio.isRecorded(key) ? '录音没放出来，请再点一次发音' : '手机语音没有响应，请在“我的”里导入发音包');
+  if (r === 'fail') toast(audio.isRecorded(key) ? '录音没放出来，请再点一次发音' : '这里没有录音，手机语音也没有响应。请到“我的”里导入新的内容包');
   return r;
 }
 export const bar = (i, n, label = '退出') =>
