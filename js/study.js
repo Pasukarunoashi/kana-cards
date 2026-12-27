@@ -3,6 +3,7 @@ import { CARDS, ROMAJI, SAME_SOUND, SETS, lookalikes, origin, setOf, shape, pitc
 import { glyph, animate, strokeCount } from './glyph.js';
 import { screen, $, $$, SPK, say, bar, HANAMARU, wait } from './ui.js';
 import { buildQueue, shuffle, learn, grade, learned, nextBatch, perDay, doneSets } from './srs.js';
+import { toneGuide } from './tone.js';
 import * as audio from './audio.js';
 
 const two = k => (k.length > 1 ? 'two' : '');
@@ -25,12 +26,12 @@ function face(k, f, known) {
     <div class="roma">${ROMAJI[k]}</div>
     <div class="tools"><button data-act="kana" aria-label="听发音">${SPK} 发音</button><button data-act="order">看笔顺</button><button data-act="trace">描一描</button></div>
     ${f === 'h' ? `<p class="tip">${c.tip}</p>` : ''}
-    <div class="words">${words.map(wordRow).join('') || (f === 'h' ? '' : `<div class="word none">${c.none || '现在学过的假名还拼不出常用的片假名单词，先认字形。'}</div>`)}</div>
+    <div class="words">${words.length ? '<button class="tq" data-act="tone">红线和数字怎么读？</button>' : ''}${words.map(wordRow).join('') || (f === 'h' ? '' : `<div class="word none">${c.none || '现在学过的假名还拼不出常用的片假名单词，先认字形。'}</div>`)}</div>
   </div>`;
 }
 
 // 一组卡片。onDone 在翻完最后一张后调用
-export function cards(ks, { onQuit, onDone, doneText, start = 0, known }) {
+export function cards(app, ks, { onQuit, onDone, doneText, start = 0, known }) {
   let i = start, back = false;
   const cur = () => shape(ks[i], back ? 'k' : 'h');
   const svg = () => $(back ? '.face.back .glyph' : '.face:not(.back) .glyph');
@@ -58,6 +59,7 @@ export function cards(ks, { onQuit, onDone, doneText, start = 0, known }) {
     main: () => { if (!back) return flip(); if (i < ks.length - 1) { i++; draw(); } else onDone(); },
     kana: () => say('k:' + ks[i]),
     word: d => say('w:' + d.w),
+    tone: () => { const b = back; toneGuide(app, () => { draw(); if (b) flip(); }); },
     order: () => animate(svg()),
     trace: () => trace(cur(), back ? 'k' : 'h', 'k:' + ks[i]),
   };
@@ -189,7 +191,7 @@ function afterText(p, ks) {
 
 export function startLearn(app, group) {
   const ks = group.k.filter(k => !app.p.kana[k]);
-  cards(ks, {
+  cards(app, ks, {
     known: new Set([...ks, ...learned(app.p)]),
     onQuit: app.home, doneText: '开始小测',
     onDone: () => {
@@ -232,11 +234,11 @@ export function allCards(app, top = 0) {
     open: d => {
       y = $('#view').scrollTop;
       const ks = SETS[d.s].all;
-      cards(ks, { onQuit: back, onDone: back, doneText: '看完了', start: ks.indexOf(d.k) });
+      cards(app, ks, { onQuit: back, onDone: back, doneText: '看完了', start: ks.indexOf(d.k) });
     },
   }, { focus: true });
   $('#view').scrollTop = top;
 }
 const pickCell = (k, s) => `<button class="cell" data-act="open" data-k="${k}" data-s="${s}" aria-label="${k}">${glyph(k)}</button>`;
 
-export const browse = (app, ks) => cards(ks, { onQuit: app.home, onDone: app.home, doneText: '看完了' });
+export const browse = (app, ks) => cards(app, ks, { onQuit: app.home, onDone: app.home, doneText: '看完了' });

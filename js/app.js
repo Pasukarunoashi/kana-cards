@@ -7,6 +7,7 @@ import { importPack } from './pack.js';
 import { dayKey, daysBetween, due, learned, nextBatch, perDay, leftToday, forecast, MAX_PER_DAY, doneSets, pickRound, emptyProgress } from './srs.js';
 import { startLearn, startReview, browse, allCards } from './study.js';
 import { table } from './table.js';
+import { toneGuide } from './tone.js';
 import { lessonList, startWordReview, dueWords, nextStep, openLesson } from './lesson.js';
 
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -74,11 +75,12 @@ async function today() {
   const wordsFirst = dw.length && !d.length && !(g && fresh); // 假名没有要做的，就把单词放到最上面
   if (wordsFirst) head = '今天复习单词';
   const lessonPanel = dw.length || step ? `<div class="panel"><b>${dw.length ? `复习单词 ${dw.length} 个` : `第 ${step.no} 课`}</b><p class="soft">${dw.length ? '看中文写日语，听日语说中文。' : `接着做：${step.name}`}</p><button class="btn ${d.length || (g && fresh) ? 'quiet' : ''}" data-act="${dw.length ? 'words' : 'lesson'}">${dw.length ? '开始复习单词' : '继续'}</button></div>` : '';
-  screen(`${installNote()}${noPack && !(isIOS && !standalone()) ? '<div class="note"><b>还没有导入发音包</b>没有它，听音选字可能没有声音。<br><button class="link" data-act="go-me">去导入</button></div>' : ''}<h1>${head}</h1>${wordsFirst ? lessonPanel : ''}<div class="panel" style="margin-top:12px">${main}</div>${wordsFirst ? '' : lessonPanel}${planPanel(p, t)}
+  screen(`${installNote()}${noPack && !(isIOS && !standalone()) ? '<div class="note"><b>还没有导入发音包</b>没有它，听音选字可能没有声音。<br><button class="link" data-act="go-me">去导入</button></div>' : ''}<h1>${head}</h1>${wordsFirst ? lessonPanel : ''}<div class="panel" style="margin-top:12px">${main}</div>${p.tone ? '' : '<div class="panel"><b>音调怎么读</b><p class="soft">单词上的红线和数字是什么意思，怎么照着念。大约 5 分钟。</p><button class="btn quiet" data-act="tone">看讲解</button></div>'}${wordsFirst ? '' : lessonPanel}${planPanel(p, t)}
     ${full.length ? `<div class="panel"><b>整套复习</b><p class="soft">${sets.length > 1 ? sets.map(s => s.name).join('、') + '一起考，' : ''}平假名和片假名混着出，常错的多出现。</p><div class="row"><button class="btn quiet" data-act="round">来 15 个</button><button class="btn quiet" data-act="full">全部 ${full.length} 个</button></div></div>` : ''}
     <h2>记住了多少</h2>${map(p, t)}
     <div class="legend"><span><b style="background:color-mix(in srgb,var(--h) 22%,var(--card))"></b>刚学</span><span><b style="background:var(--h)"></b>记牢了</span><span><b style="box-shadow:0 0 0 2px var(--red)"></b>该复习</span></div>
-    <div class="row" style="margin-top:14px">${n ? `<button class="btn quiet" data-act="browse">学过的 ${n} 张</button>` : ''}<button class="btn quiet" data-act="all">全部卡片</button></div>`, {
+    <div class="row" style="margin-top:14px">${n ? `<button class="btn quiet" data-act="browse">学过的 ${n} 张</button>` : ''}<button class="btn quiet" data-act="all">全部卡片</button></div>${p.tone ? '<button class="btn quiet" data-act="tone" style="margin-top:10px">音调怎么读</button>' : ''}`, {
+    tone: () => toneGuide(app, app.home),
     review: () => startReview(app, d),
     learn: () => startLearn(app, g),
     round: () => startReview(app, pickRound(p, full, 15), true),
@@ -108,7 +110,7 @@ async function me() {
     <h2>音效</h2><div class="panel"><div class="kv"><span><b>答对音效</b><br><span class="soft small">答对时响一声“叮咚”</span></span><button class="chip" data-act="ding" role="switch"></button></div></div>
     <h2>学习记录</h2><div class="panel"><p class="soft">记录只存在这台手机上。建议偶尔备份，换手机时也能用。</p>
       <div class="row"><button class="btn quiet" data-act="backup">备份</button><button class="btn quiet" data-act="restore">恢复</button></div></div>
-    <h2>说明</h2><p class="small soft">笔顺数据来自 KanjiVG（kanjivg.tagaini.net），作者 Ulrich Apel，按 CC BY-SA 3.0 使用。单词上的红线表示音调，线在上面的地方念高，折下来的地方开始念低。后面的数字是数字音调：① 是第 1 拍后降，② 是第 2 拍后降，⓪ 是一直不降。${ver ? `<br>程序第 ${ver} 版。` : ''}</p>
+    <h2>说明</h2><p class="small soft">笔顺数据来自 KanjiVG（kanjivg.tagaini.net），作者 Ulrich Apel，按 CC BY-SA 3.0 使用。单词上的红线表示音调，线在上面的地方念高，折下来的地方开始念低。后面的数字是第几拍后降下来，⓪ 是一直不降。首页的“音调怎么读”里有讲解。${ver ? `<br>程序第 ${ver} 版。` : ''}</p>
     <input type="file" id="f-pack" hidden><input type="file" id="f-back" accept=".json,application/json" hidden>`, {
     test: () => say('k:あ'),
     less: () => setDay(-1), more: () => setDay(1),

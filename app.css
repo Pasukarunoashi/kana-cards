@@ -358,3 +358,35 @@ rt .pm.drop::after { width: 1px; height: 4px; top: -1px; }
 .mk, .no-ja .ln:not(.open) .jl { --pc: transparent; }
 .open .mk { --pc: var(--red); }
 .gx { color: transparent; }
+
+/* 音调怎么读 */
+.tn > p { margin-bottom: 8px; }
+.tc { border-top: 1px solid var(--line); padding: 14px 0 0; margin-top: 14px; }
+.tl { display: flex; align-items: center; gap: 14px; }
+.tf { flex: none; width: calc(var(--w) * 1px); max-width: 62%; }
+.tf polyline { fill: none; stroke: var(--soft); stroke-width: 2; }
+.tf circle { fill: var(--card); stroke: var(--soft); stroke-width: 2.5; }
+.tf .hi circle { fill: var(--red); stroke: var(--red); }
+.tf .ga circle { stroke-dasharray: 3.2 3; }
+.tf .ga.hi circle { fill: var(--red-bg); }
+.tf .now circle { stroke: var(--h); stroke-width: 6; stroke-dasharray: none; }
+.tf text { text-anchor: middle; fill: var(--ink); }
+.tf .fk { font: 20px var(--ja); }
+.tf .fr { font-size: 12px; fill: var(--soft); }
+.tf .ga text { fill: var(--soft); }
+.tw { display: grid; gap: 3px; justify-items: start; min-width: 0; }
+.tw .pt { font-size: 21px; }
+.tw b:last-child { font-weight: 600; font-size: 15px; }
+.tc .small { margin: 6px 0 0; }
+.tc .row { margin-top: 10px; }
+.tc .chip { flex: 1; }
+.bts { display: grid; gap: 8px; }
+.bt { display: flex; justify-content: space-between; align-items: center; min-height: 48px; }
+.bt > span:first-child { display: flex; gap: 4px; }
+.bt i { font-style: normal; font-size: 19px; min-width: 38px; height: 38px; border-radius: 9px; background: var(--h-bg); color: var(--h); display: grid; place-items: center; }
+.focus #view > .tn { flex: none; }
+.tq { display: block; margin-left: auto; min-height: 36px; font-size: 14px; color: var(--h); }
+.ob .pt { font-size: 23px; }
+.fb .tc { border: 0; margin: 0; padding: 4px 0 0; }
+.tw b span { white-space: nowrap; }
+@media (max-height: 700px) { .tq { display: none; } }

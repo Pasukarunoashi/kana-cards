@@ -2,6 +2,7 @@
 import { screen, $, $$, esc, toast, SPK, say, bar, wait } from './ui.js';
 import * as store from './store.js';
 import * as audio from './audio.js';
+import { toneGuide } from './tone.js';
 import { words as W, learn, grade, due, shuffle } from './srs.js';
 import { drill, finish, ruby, plain, speakText, pitchHtml, setWords, sent, pieces, SP } from './drill.js';
 
@@ -129,15 +130,16 @@ function words(app, L, home) {
   screen(`${top()}<h1>单词</h1><p class="soft">每组先看卡片，再考两遍：看中文写日语，听日语说中文。</p><button class="btn quiet" data-act="list" style="margin:0 0 14px">生词表</button>
     ${L.groups.map((g, i) => { const ok = g.words.every(id => app.p.words[id]); return `<button class="panel grp" data-act="g" data-i="${i}"><span><b>${esc(g.name)}</b><span class="soft small ja" lang="ja">${g.words.map(id => ruby(m.get(id).w)).join('、')}</span></span><span class="${ok ? 'okt' : 'soft'} small">${ok ? '学过了' : `${g.words.length} 个`}</span></button>`; }).join('')}`, {
     quit: home,
-    list: () => wordList(L, m, back),
+    list: () => wordList(app, L, m, back),
     g: d => { const g = L.groups[d.i], ws = g.words.map(id => m.get(id)); wordCards(ws, { onQuit: back, onDone: () => learnTest(app, L, ws, g.name, back) }); },
   }, { focus: true });
 }
 // 整课单词排在一起，点一下听发音
-function wordList(L, m, back) {
-  screen(`${top()}<h1>生词表</h1><p class="soft">红线在上面的地方念高。数字是第几拍后降下来，⓪ 是一直不降。点单词听发音。</p>
+function wordList(app, L, m, back) {
+  screen(`${top()}<h1>生词表</h1><p class="soft">红线在上面的地方念高。数字是第几拍后降下来，⓪ 是一直不降。点单词听发音。</p><button class="link" data-act="tone" style="text-align:left">音调怎么读？</button>
     ${L.groups.map(g => `<h2>${esc(g.name)}</h2><div class="panel wlist">${g.words.map(id => m.get(id)).map(w => `<button class="exl" data-act="say" data-id="${w.id}"><span class="wl1">${pitchHtml(w.r, w.p)}${plain(w.w).replace('～', '') === w.r ? '' : `<span class="ja" lang="ja">${esc(plain(w.w))}</span>`}</span><span class="soft small">${esc(w.cn)}</span>${SPK}</button>`).join('')}</div>`).join('')}`, {
     quit: back, say: d => { const w = m.get(d.id); say(w.a, w.r); },
+    tone: () => toneGuide(app, () => wordList(app, L, m, back)),
   }, { focus: true });
 }
 function wordCards(ws, { onQuit, onDone }) {

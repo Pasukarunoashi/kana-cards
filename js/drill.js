@@ -94,7 +94,7 @@ const info = rows => (rows ? `<div class="info">${rows.map(r => `<div>${r.map((c
 const verdict = (ok, html) => `<div class="fb ${ok ? 'ok' : 'no'}"><b>${ok ? '对了' : '不对'}</b>${html}</div>`;
 
 // 依次出题。onFirst(item, ok) 只在每题第一次作答时调用；答错的隔几题再出
-export function drill(items, { onQuit, onFirst, onDone, again = true }) {
+export function drill(items, { onQuit, onFirst, onDone, again = true, on = {} }) {
   const q = items.map(x => ({ ...x })), total = q.length, wrong = [];
   let done = 0, first = true, chosen = [], bank = [];
   const next = () => {
@@ -113,19 +113,19 @@ export function drill(items, { onQuit, onFirst, onDone, again = true }) {
   const foot = (html, label = '继续') => { $('.act').innerHTML = `${html}<button class="btn" data-act="go">${label}</button>`; $('.act').scrollIntoView({ block: 'end' }); };
   const hear = (it, big) => (it.a ? `<button class="${big ? 'hear' : 'chip'}" data-act="hear" aria-label="听录音">${SPK}${big ? '' : ' 听录音'}</button>` : '');
   const play = it => say(it.a, it.say);
-  const show = (html, it, extra = {}) => screen(html, { quit: onQuit, hear: () => play(it), go: next, ...extra }, { focus: true });
+  const show = (html, it, extra = {}) => screen(html, { quit: onQuit, hear: () => play(it), go: next, ...on, ...extra }, { focus: true });
 
   const VIEW = {
     pick(it) {
       const order = it.o.length > 2 && !it.keep ? shuffle(it.o.map((_, i) => i)) : it.o.map((_, i) => i);
-      show(`${head()}<div class="qa">${info(it.info)}<div class="qt">${mixed(it.q)}</div>${hear(it, true)}${it.note ? `<p class="soft small">${ruby(it.note)}</p>` : ''}</div>
-        <div class="olist">${order.map(i => `<button class="ob" data-act="pick" data-i="${i}">${/^[对错]$/.test(it.o[i]) ? it.o[i] : `<span class="ja" lang="ja">${ruby(it.o[i])}</span>`}</button>`).join('')}</div><div class="act"></div>`, it, {
+      show(`${head()}<div class="qa">${info(it.info)}<div class="qt">${it.qh || mixed(it.q)}</div>${hear(it, true)}${it.note ? `<p class="soft small">${ruby(it.note)}</p>` : ''}</div>
+        <div class="olist">${order.map(i => `<button class="ob" data-act="pick" data-i="${i}">${it.oh ? it.oh[i] : /^[对错]$/.test(it.o[i]) ? it.o[i] : `<span class="ja" lang="ja">${ruby(it.o[i])}</span>`}</button>`).join('')}</div><div class="act"></div>`, it, {
         pick: (d, b) => {
           const ok = +d.i === it.ans;
           $$('.ob').forEach(o => { o.disabled = true; if (+o.dataset.i === it.ans) o.classList.add('ok'); });
           if (!ok) b.classList.add('no');
           answer(ok);
-          foot(verdict(ok, it.why ? `<span>${ruby(it.why)}</span>` : ''));
+          foot(verdict(ok, (it.why ? `<span>${ruby(it.why)}</span>` : '') + (it.fig || '')));
         },
       });
       if (it.a) play(it);

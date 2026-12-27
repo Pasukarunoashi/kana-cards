@@ -138,6 +138,34 @@ export async function play(key, text, rate) {
   if (index.has(key)) return playFile(index.get(key), my, null, rate);
   return speak(text ?? key.slice(2), my, busy, rate);
 }
+// 只有高低没有字音的哼唱：hi 是每一拍高不高，onBeat 在每一拍开始时调用
+export async function hum(hi, onBeat) {
+  stop();
+  const my = token, B = .3;
+  if (!ctx) return 'fail';
+  if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), wait(500)]);
+  if (my !== token) return false;
+  if (ctx.state !== 'running') return 'fail';
+  const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(), t0 = ctx.currentTime + .06;
+  o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 620;
+  g.gain.setValueAtTime(0, ctx.currentTime);
+  hi.forEach((h, i) => {
+    const t = t0 + i * B, hz = h ? 247 : 175;
+    if (i) { o.frequency.setValueAtTime(hi[i - 1] ? 247 : 175, t - .02); o.frequency.linearRampToValueAtTime(hz, t + .02); } else o.frequency.setValueAtTime(hz, 0);
+    g.gain.setValueAtTime(i ? .12 : 0, t); g.gain.linearRampToValueAtTime(.32, t + .05); // 每拍之间轻一下，听得出拍数
+    g.gain.setValueAtTime(.32, t + B - .06); g.gain.linearRampToValueAtTime(i === hi.length - 1 ? 0 : .12, t + B);
+  });
+  o.connect(f).connect(g).connect(ctx.destination);
+  node = o;
+  o.start(); o.stop(t0 + hi.length * B + .05);
+  for (let i = 0; i <= hi.length; i++) {
+    await wait(Math.max(0, (t0 + i * B - ctx.currentTime) * 1000));
+    if (my !== token) return false;
+    if (i < hi.length) onBeat?.(i);
+  }
+  return true;
+}
+const wait = ms => new Promise(r => setTimeout(r, ms));
 // 放自己刚录的声音
 export async function playBlob(blob) {
   stop();
