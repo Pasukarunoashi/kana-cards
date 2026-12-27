@@ -1,5 +1,5 @@
 // 复习安排。只有计算，不碰界面和存储，方便用 node 测试。
-import { GROUPS, SETS } from './data.js';
+import { ORDER, UNITS, SETS } from './data.js';
 
 // 学完后第 1、2、4、7、14 天复习，下面是相邻两次之间隔的天数
 export const GAPS = [1, 1, 2, 3, 7];
@@ -16,7 +16,7 @@ export function daysBetween(a, b) {
   return Math.round((f(b) - f(a)) / 864e5);
 }
 
-export const emptyProgress = () => ({ v: 1, kana: {}, log: {}, lines: {}, best: {} });
+export const emptyProgress = () => ({ v: 1, kana: {}, log: {}, lines: {}, best: {}, perDay: 5 });
 
 export function learn(p, k, today) {
   if (p.kana[k]) return;
@@ -37,10 +37,39 @@ export function grade(p, k, ok, today) {
 export const due = (p, today) => Object.keys(p.kana).filter(k => p.kana[k].due && p.kana[k].due <= today);
 export const learned = p => Object.keys(p.kana);
 
-export function nextGroup(p) {
-  return GROUPS.find(g => g.k.some(k => !p.kana[k])) || null;
+// 每天学几个，用户自己设
+export const MAX_PER_DAY = 30;
+export const perDay = p => Math.min(MAX_PER_DAY, Math.max(1, Math.round(p.perDay) || 5));
+
+// 接下来要学的 n 个。每天 5 个以上时，如果一行只差最后 1 个，就一起学完
+export function nextBatch(p, n) {
+  const rest = ORDER.filter(k => !p.kana[k]);
+  if (!rest.length || n < 1) return null;
+  const k = rest.slice(0, n);
+  const left = UNITS.find(u => u.k.includes(k.at(-1))).k.filter(x => !p.kana[x] && !k.includes(x));
+  if (n >= 5 && left.length === 1) k.push(left[0]);
+  const names = UNITS.filter(u => u.k.some(x => k.includes(x))).sort((a, b) => ORDER.indexOf(a.k[0]) - ORDER.indexOf(b.k[0]))
+    .map(u => (!u.k.includes('ん') ? u.name : !k.includes('ん') ? u.name : k.some(x => x !== 'ん' && u.k.includes(x)) ? u.name + '・ん' : 'ん'));
+  return { k, title: names.length > 2 ? `${names[0]}到${names.at(-1)}` : names.join('・') };
 }
-export const learnedToday = (p, today) => Object.values(p.kana).some(s => s.learned === today);
+// 今天还差几个没学
+export const leftToday = (p, today) => perDay(p) - Object.values(p.kana).filter(s => s.learned === today).length;
+
+// 按现在的速度、每次都答对来推算：还要学几天、哪天学完、复习最多的一天几个、哪天全部复习完
+export function forecast(p, today, n = perDay(p)) {
+  const q = structuredClone({ kana: p.kana });
+  let days = 0, end = null, peak = 0, clear = null;
+  for (let i = 0, t = today; i < 1000; i++, t = addDays(t, 1)) {
+    const d = due(q, t);
+    if (d.length) clear = t;
+    peak = Math.max(peak, d.length);
+    d.forEach(k => grade(q, k, true, t));
+    const b = nextBatch(q, i ? n : n - Object.values(q.kana).filter(s => s.learned === t).length);
+    if (b) { b.k.forEach(k => learn(q, k, t)); days++; end = t; }
+    if (ORDER.every(k => q.kana[k] && !q.kana[k].due)) break;
+  }
+  return { days, end, peak, clear };
+}
 // 整套复习的范围：已经整张学完的表
 export const doneSets = p => SETS.filter(s => s.all.every(k => p.kana[k]));
 

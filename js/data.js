@@ -33,6 +33,7 @@ export const SETS = [
 ];
 
 export const toKata = s => s.replace(/[ぁ-ゖ]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60));
+export const toHira = s => s.replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
 export const shape = (k, face) => (face === 'k' ? toKata(k) : k);
 
 export const ROMAJI = {};
@@ -56,21 +57,25 @@ export function origin(k, face) {
   return `来自汉字“${CARDS[k].from[face === 'h' ? 0 : 1]}”`;
 }
 
-// 每天学的一组。卡片内容写好了才把 ready 设为 true。
+// 学习的先后顺序，也是单词难度的分级：单词只用到这一组为止的假名。每天实际学几个由 srs.js 的 nextBatch 按设置切
 export const GROUPS = [
-  { id: 1, title: 'あ行', k: ['あ', 'い', 'う', 'え', 'お'], ready: true },
-  { id: 2, title: 'か行', k: ['か', 'き', 'く', 'け', 'こ'], ready: true },
-  { id: 3, title: 'さ行', k: ['さ', 'し', 'す', 'せ', 'そ'], ready: true },
-  { id: 4, title: 'た行', k: ['た', 'ち', 'つ', 'て', 'と'], ready: true },
-  { id: 5, title: 'な行', k: ['な', 'に', 'ぬ', 'ね', 'の'], ready: true },
-  { id: 6, title: 'は行', k: ['は', 'ひ', 'ふ', 'へ', 'ほ'], ready: true },
-  { id: 7, title: 'ま行', k: ['ま', 'み', 'む', 'め', 'も'], ready: true },
-  { id: 8, title: 'ら行', k: ['ら', 'り', 'る', 'れ', 'ろ'], ready: true },
-  { id: 9, title: 'や行・わ行・ん', k: ['や', 'ゆ', 'よ', 'わ', 'を', 'ん'], ready: true },
-  ...VOICED.map((r, i) => ({ id: 10 + i, title: r.name + '行', k: r.k, ready: true })),
+  { id: 1, title: 'あ行', k: ['あ', 'い', 'う', 'え', 'お'] },
+  { id: 2, title: 'か行', k: ['か', 'き', 'く', 'け', 'こ'] },
+  { id: 3, title: 'さ行', k: ['さ', 'し', 'す', 'せ', 'そ'] },
+  { id: 4, title: 'た行', k: ['た', 'ち', 'つ', 'て', 'と'] },
+  { id: 5, title: 'な行', k: ['な', 'に', 'ぬ', 'ね', 'の'] },
+  { id: 6, title: 'は行', k: ['は', 'ひ', 'ふ', 'へ', 'ほ'] },
+  { id: 7, title: 'ま行', k: ['ま', 'み', 'む', 'め', 'も'] },
+  { id: 8, title: 'ら行', k: ['ら', 'り', 'る', 'れ', 'ろ'] },
+  { id: 9, title: 'や行・わ行・ん', k: ['や', 'ゆ', 'よ', 'わ', 'を', 'ん'] },
+  ...VOICED.map((r, i) => ({ id: 10 + i, title: r.name + '行', k: r.k })),
   ...[['き', 'ぎ'], ['し', 'じ'], ['ち', 'に'], ['ひ', 'び'], ['ぴ', 'み'], ['り']].map((b, i) => ({
-    id: 15 + i, title: b.map(x => x + 'ゃ行').join('・'), k: b.flatMap(x => SMALLS.map(s => x + s)), ready: true })),
+    id: 15 + i, title: b.map(x => x + 'ゃ行').join('・'), k: b.flatMap(x => SMALLS.map(s => x + s)) })),
 ];
+
+export const ORDER = GROUPS.flatMap(g => g.k);
+// 按行分的小段，用来起名字、凑整行
+export const UNITS = SETS.flatMap(s => s.rows.map(r => ({ name: r.name + '行', k: r.k.filter((k, x) => !r.ghost?.includes(x)).concat(r.name === 'わ' ? [N.k] : []) })));
 
 // 单词：w 写法，kj 汉字（没有就省略），a 音调（0 平板，n 第 n 拍后下降），zh 中文。
 // 规则：只用到这一天为止学过的假名（长音符 ー 除外）。

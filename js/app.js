@@ -4,7 +4,7 @@ import { screen, $, esc, toast, SPK, say } from './ui.js';
 import * as store from './store.js';
 import * as audio from './audio.js';
 import { importPack } from './pack.js';
-import { dayKey, daysBetween, due, learned, nextGroup, learnedToday, doneSets, pickRound, emptyProgress } from './srs.js';
+import { dayKey, daysBetween, due, learned, nextBatch, perDay, leftToday, forecast, MAX_PER_DAY, doneSets, pickRound, emptyProgress } from './srs.js';
 import { startLearn, startReview, browse, allCards } from './study.js';
 import { table } from './table.js';
 
@@ -41,18 +41,26 @@ function map(p, t) {
   }).join('');
 }
 
+const md = key => { const [, m, d] = key.split('-').map(Number); return `${m} 月 ${d} 日`; };
+function planPanel(p, t) {
+  const f = forecast(p, t), n = learned(p).length;
+  if (n === ALL.length) return `<div class="panel plan"><div><b>新假名都学完了</b><p class="soft small">${f.clear ? `按时复习，到 ${md(f.clear)}就全部记牢了。` : `${n} 个全部记牢了。`}</p></div></div>`;
+  return `<div class="panel plan"><div><b>还要学 ${f.days} 天</b><p class="soft small">每天 ${perDay(p)} 个，${md(f.end)}学完<br>已经学了 ${n} 个，一共 ${ALL.length} 个</p></div><button class="btn quiet" data-act="plan">改数量</button>
+    <div class="track" role="img" aria-label="学了 ${n} 个，一共 ${ALL.length} 个"><i style="width:${n / ALL.length * 100}%"></i></div></div>`;
+}
+
 async function today() {
-  const p = app.p, t = app.today(), d = due(p, t), g = nextGroup(p), n = learned(p).length;
-  const fresh = !learnedToday(p, t), sets = doneSets(p), full = sets.flatMap(s => s.all);
+  const p = app.p, t = app.today(), d = due(p, t), n = learned(p).length;
+  const left = leftToday(p, t), fresh = left > 0, g = nextBatch(p, fresh ? left : perDay(p)), sets = doneSets(p), full = sets.flatMap(s => s.all);
   const noPack = !(await store.listPacks()).length;
   let head = '', main = '';
   if (d.length) {
     head = `先复习 ${d.length} 个`;
-    main = `<p class="soft">每个假名考两次，平假名和片假名各一次。</p><button class="btn" data-act="review">开始复习</button>${g?.ready && fresh ? `<p class="soft small" style="margin:12px 0 0">复习完再学新的：${g.title}</p>` : ''}`;
-  } else if (g?.ready && fresh) {
+    main = `<p class="soft">每个假名考两次，平假名和片假名各一次。</p><button class="btn" data-act="review">开始复习</button>${g && fresh ? `<p class="soft small" style="margin:12px 0 0">复习完再学 ${g.k.length} 个新的：${g.title}</p>` : ''}`;
+  } else if (g && fresh) {
     head = `今天学${g.title}`;
-    main = `<div class="today-k ${g.k[0].length > 1 ? 'two' : ''}">${g.k.map(k => `<span>${glyph(k)}</span>`).join('')}</div><button class="btn" data-act="learn">开始学</button>`;
-  } else if (g?.ready) {
+    main = `<div class="today-k ${g.k.some(k => k.length > 1) ? 'two' : ''}" style="--n:${g.k.length > 6 ? 5 : g.k.length}">${g.k.map(k => `<span>${glyph(k)}</span>`).join('')}</div><button class="btn" data-act="learn">开始学</button>`;
+  } else if (g) {
     head = '今天的学完了';
     main = `<p class="soft">明天先复习，再学${g.title}。</p><button class="btn" data-act="go-table">练一练横竖</button><button class="btn quiet" data-act="learn">今天就学${g.title}</button>`;
   } else {
@@ -61,8 +69,8 @@ async function today() {
     head = '今天没有要复习的';
     main = `<p class="soft">${wait ? `下次复习在${wait === 1 ? '明天' : ` ${wait} 天后`}。` : ''}${g ? '' : `${n} 个假名都学完了，可以整套复习，或者练横竖。`}</p><button class="btn" data-act="go-table">练一练横竖</button>`;
   }
-  screen(`${installNote()}${noPack && !(isIOS && !standalone()) ? '<div class="note"><b>还没有导入发音包</b>没有它，听音选字可能没有声音。<br><button class="link" data-act="go-me">去导入</button></div>' : ''}<h1>${head}</h1><div class="panel" style="margin-top:12px">${main}</div>
-    ${full.length ? `<div class="panel"><b>整套复习</b><p class="soft">${sets.length > 1 ? sets.map(s => s.name).join('、') + '一起考，' : ''}平假名和片假名混着出，常错的多出现。</p><div class="row"><button class="btn quiet" data-act="round">来一轮，15 个</button><button class="btn quiet" data-act="full">全部 ${full.length} 个</button></div></div>` : ''}
+  screen(`${installNote()}${noPack && !(isIOS && !standalone()) ? '<div class="note"><b>还没有导入发音包</b>没有它，听音选字可能没有声音。<br><button class="link" data-act="go-me">去导入</button></div>' : ''}<h1>${head}</h1><div class="panel" style="margin-top:12px">${main}</div>${planPanel(p, t)}
+    ${full.length ? `<div class="panel"><b>整套复习</b><p class="soft">${sets.length > 1 ? sets.map(s => s.name).join('、') + '一起考，' : ''}平假名和片假名混着出，常错的多出现。</p><div class="row"><button class="btn quiet" data-act="round">来 15 个</button><button class="btn quiet" data-act="full">全部 ${full.length} 个</button></div></div>` : ''}
     <h2>记住了多少</h2>${map(p, t)}
     <div class="legend"><span><b style="background:color-mix(in srgb,var(--h) 22%,var(--card))"></b>刚学</span><span><b style="background:var(--h)"></b>记牢了</span><span><b style="box-shadow:0 0 0 2px var(--red)"></b>该复习</span></div>
     <div class="row" style="margin-top:14px">${n ? `<button class="btn quiet" data-act="browse">学过的 ${n} 张</button>` : ''}<button class="btn quiet" data-act="all">全部卡片</button></div>`, {
@@ -72,6 +80,7 @@ async function today() {
     full: () => startReview(app, full, true),
     browse: () => browse(app, ALL.filter(k => p.kana[k])),
     all: () => allCards(app),
+    plan: () => go('me'),
     'go-table': () => go('table'),
     'go-me': () => go('me'),
   });
@@ -83,6 +92,7 @@ async function me() {
   const mb = n => (n < 1e5 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1) + ' MB');
   const blocked = isIOS && !standalone();
   screen(`<h1>我的</h1>${installNote()}
+    <h2>每天学几个</h2><div class="panel"><div class="step"><button data-act="less" aria-label="少学一个">−</button><b aria-live="polite"></b><button data-act="more" aria-label="多学一个">＋</button></div><p class="soft small" id="plan"></p></div>
     <h2>内容包</h2><div class="panel">
       ${packs.map(p => `<div class="kv"><span><b>${esc(p.title)}</b><br><span class="soft small">第 ${esc(p.version)} 版，${mb(p.size)}</span></span><span class="soft small">已导入</span></div>`).join('') || '<p class="soft">还没有导入。现在的发音用的是手机自带的语音，导入发音包后换成真人录音。</p>'}
       <button class="btn" data-act="import" style="margin-top:14px" ${blocked ? 'disabled' : ''}>导入内容包</button>
@@ -93,10 +103,20 @@ async function me() {
     <h2>说明</h2><p class="small soft">笔顺数据来自 KanjiVG（kanjivg.tagaini.net），作者 Ulrich Apel，按 CC BY-SA 3.0 使用。单词上的红线表示音调，线在上面的地方念高，折下来的地方开始念低。${ver ? `<br>程序第 ${ver} 版。` : ''}</p>
     <input type="file" id="f-pack" hidden><input type="file" id="f-back" accept=".json,application/json" hidden>`, {
     test: () => say('k:あ'),
+    less: () => setDay(-1), more: () => setDay(1),
     import: () => $('#f-pack').click(),
     backup,
     restore: () => $('#f-back').click(),
   });
+  function setDay(d) {
+    app.p.perDay = Math.min(MAX_PER_DAY, Math.max(1, perDay(app.p) + d));
+    if (d) app.save();
+    const n = perDay(app.p), f = forecast(app.p, app.today());
+    $('.step b').textContent = `${n} 个`;
+    $('[data-act=less]').disabled = n <= 1; $('[data-act=more]').disabled = n >= MAX_PER_DAY;
+    $('#plan').textContent = f.days ? `照这样还要学 ${f.days} 天，${md(f.end)}学完。复习最多的一天大约 ${f.peak} 个，每个考两次。${n >= 5 ? '一行只差最后 1 个时，会多学 1 个凑齐。' : ''}` : '新假名都学完了，这个设置现在用不上。';
+  }
+  setDay(0);
   $('#f-pack').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     e.target.value = '';
@@ -113,7 +133,7 @@ async function me() {
       const a = Object.keys(d.progress.kana).length, now = learned(app.p).length;
       if (!confirm(`备份里学过 ${a} 个假名，现在的记录有 ${now} 个。用备份替换现在的记录吗？`)) return;
       app.p = Object.assign(emptyProgress(), d.progress);
-      await app.save(); toast('记录恢复好了');
+      await app.save(); setDay(0); toast('记录恢复好了');
     } catch { toast('这个文件不是学习记录的备份'); }
   };
 }

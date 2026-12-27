@@ -1,8 +1,8 @@
 // 学新卡、小测、复习
-import { CARDS, ROMAJI, SAME_SOUND, GROUPS, SETS, lookalikes, origin, setOf, shape, pitch } from './data.js';
+import { CARDS, ROMAJI, SAME_SOUND, SETS, lookalikes, origin, setOf, shape, pitch, morae, toHira } from './data.js';
 import { glyph, animate, strokeCount } from './glyph.js';
 import { screen, $, $$, SPK, say, bar, HANAMARU, wait } from './ui.js';
-import { buildQueue, shuffle, learn, grade, learned } from './srs.js';
+import { buildQueue, shuffle, learn, grade, learned, nextBatch, perDay, doneSets } from './srs.js';
 import * as audio from './audio.js';
 
 const two = k => (k.length > 1 ? 'two' : '');
@@ -12,8 +12,13 @@ const wordRow = w => `<button class="word" data-act="word" data-w="${w.w}">
   <span><span class="ja pt" lang="ja">${pitch(w.w, w.a).map(m => `<i class="${m.hi ? 'hi' : ''} ${m.drop ? 'drop' : ''}">${m.m}</i>`).join('')}</span>${w.kj ? `<span class="ja kj" lang="ja">${w.kj}</span>` : ''}</span>
   <span class="zh">${w.zh} ${SPK}</span></button>`;
 
-function face(k, f) {
-  const c = CARDS[k], ch = shape(k, f), words = c[f];
+// 每天学得少时，同一行后面的假名可能还没学到，用到它们的单词先不显示；一个都不剩就照常显示
+function pickWords(words, known) {
+  const ok = words.filter(w => !known || morae(toHira(w.w)).every(m => known.has(m) || 'ーっ'.includes(m)));
+  return ok.length ? ok : words;
+}
+function face(k, f, known) {
+  const c = CARDS[k], ch = shape(k, f), words = pickWords(c[f], known);
   return `<div class="face f-${f} ${f === 'k' ? 'back' : ''}" ${f === 'k' ? 'inert' : ''}>
     <header>${faceName(f)}<span lang="ja">${origin(k, f)}</span></header>
     <div class="big ${two(k)}">${glyph(ch, { grid: true, nums: true })}</div>
@@ -25,14 +30,14 @@ function face(k, f) {
 }
 
 // 一组卡片。onDone 在翻完最后一张后调用
-export function cards(ks, { onQuit, onDone, doneText, start = 0 }) {
+export function cards(ks, { onQuit, onDone, doneText, start = 0, known }) {
   let i = start, back = false;
   const cur = () => shape(ks[i], back ? 'k' : 'h');
   const svg = () => $(back ? '.face.back .glyph' : '.face:not(.back) .glyph');
   function draw() {
     back = false;
     screen(`${bar(i, ks.length)}
-      <div class="flip"><div class="flip-in">${face(ks[i], 'h')}${face(ks[i], 'k')}</div></div>
+      <div class="flip"><div class="flip-in">${face(ks[i], 'h', known)}${face(ks[i], 'k', known)}</div></div>
       <div class="act row">${i ? '<button class="btn quiet" data-act="prev" style="flex:.5">上一张</button>' : ''}<button class="btn" data-act="main">翻面看片假名</button></div>`, on, { focus: true });
     $('.flip').addEventListener('click', e => { if (!e.target.closest('button')) flip(); });
     say('k:' + ks[i]);
@@ -105,8 +110,10 @@ function trace(ch, f, key) {
 // 四个选项：先放容易看混的，再从学过的里补
 export function choices(k, f, pool, n = 4) {
   const bad = new Set([k, ...(SAME_SOUND[k] || [])]);
-  const same = pool.filter(x => x.length === k.length); // 拗音只和拗音放在一起，不然一眼就能排除
-  if (same.length > n) pool = same;
+  pool = pool.filter(x => x.length === k.length); // 拗音只和拗音放在一起，不然一眼就能排除
+  // 学过的还不够凑选项时，从同一张表里接着往后借几个
+  const all = setOf(k).all, at = all.indexOf(k);
+  for (let i = 1; pool.length < n + 2 && i < all.length; i++) { const x = all[(at + i) % all.length]; if (!pool.includes(x)) pool.push(x); }
   const like = lookalikes(k, f).filter(x => pool.includes(x) && !bad.has(x));
   const rest = shuffle(pool.filter(x => !bad.has(x) && !like.includes(x)));
   return shuffle([k, ...[...like, ...rest].slice(0, n - 1)]);
@@ -174,18 +181,19 @@ const doneScreen = (title, text, wrong, home) => {
     <div class="act" style="margin-top:auto"><button class="btn" data-act="ok">好</button></div>`, { ok: home }, { focus: true });
 };
 
-function afterText(group) {
-  const next = GROUPS.find(g => g.id === group.id + 1), now = setOf(group.k[0]), to = next && setOf(next.k[0]);
+function afterText(p, ks) {
+  const next = nextBatch(p, perDay(p)), done = doneSets(p).filter(s => s.all.some(k => ks.includes(k)));
   if (!next) return '清音、浊音、拗音全部学完了。接下来按时复习，也可以整套复习。';
-  return now === to ? '明天会先复习这一组，再学新的。' : `${now.name}全部学完了，可以整套复习。明天复习完，开始学${to.name}。`;
+  return done.length ? `${done.map(s => s.name).join('、')}全部学完了，可以整套复习。明天复习完，接着学${next.title}。` : '明天会先复习这些，再学新的。';
 }
 
 export function startLearn(app, group) {
   const ks = group.k.filter(k => !app.p.kana[k]);
   cards(ks, {
+    known: new Set([...ks, ...learned(app.p)]),
     onQuit: app.home, doneText: '开始小测',
     onDone: () => {
-      const pool = [...new Set([...group.k, ...learned(app.p)])];
+      const pool = [...new Set([...ks, ...learned(app.p)])];
       const items = shuffle(ks.flatMap(k => [{ k, face: 'h', type: 'hear' }, { k, face: 'k', type: 'hear' }]));
       quiz(items, pool, {
         onQuit: app.home,
@@ -193,7 +201,7 @@ export function startLearn(app, group) {
           const t = app.today();
           ks.forEach(k => learn(app.p, k, t));
           await app.save();
-          doneScreen(`${group.title}学完了`, afterText(group), wrong, app.home);
+          doneScreen(`${ks.length} 个新假名学完了`, afterText(app.p, ks), wrong, app.home);
         },
       });
     },
