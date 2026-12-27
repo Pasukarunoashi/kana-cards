@@ -105,13 +105,15 @@ async function me() {
       <button class="btn" data-act="import" style="margin-top:14px" ${blocked ? 'disabled' : ''}>导入内容包</button>
       ${blocked ? '<p class="small soft" style="margin:10px 0 0">请从主屏幕图标打开软件后再导入。</p>' : '<p class="small soft" style="margin:10px 0 0">先把收到的文件存到手机的“文件”里，再点这里选它。重新导入不会影响学习记录。</p>'}
       <div class="err" role="alert"></div><button class="link" data-act="test">${SPK} 试听 あ</button></div>
+    <h2>音效</h2><div class="panel"><div class="kv"><span><b>答对音效</b><br><span class="soft small">答对时响一声“叮咚”</span></span><button class="chip" data-act="ding" role="switch"></button></div></div>
     <h2>学习记录</h2><div class="panel"><p class="soft">记录只存在这台手机上。建议偶尔备份，换手机时也能用。</p>
       <div class="row"><button class="btn quiet" data-act="backup">备份</button><button class="btn quiet" data-act="restore">恢复</button></div></div>
-    <h2>说明</h2><p class="small soft">笔顺数据来自 KanjiVG（kanjivg.tagaini.net），作者 Ulrich Apel，按 CC BY-SA 3.0 使用。单词上的红线表示音调，线在上面的地方念高，折下来的地方开始念低。${ver ? `<br>程序第 ${ver} 版。` : ''}</p>
+    <h2>说明</h2><p class="small soft">笔顺数据来自 KanjiVG（kanjivg.tagaini.net），作者 Ulrich Apel，按 CC BY-SA 3.0 使用。单词上的红线表示音调，线在上面的地方念高，折下来的地方开始念低。后面的数字是数字音调：① 是第 1 拍后降，② 是第 2 拍后降，⓪ 是一直不降。${ver ? `<br>程序第 ${ver} 版。` : ''}</p>
     <input type="file" id="f-pack" hidden><input type="file" id="f-back" accept=".json,application/json" hidden>`, {
     test: () => say('k:あ'),
     less: () => setDay(-1), more: () => setDay(1),
     import: () => $('#f-pack').click(),
+    ding: () => { app.p.ding = app.p.ding === false; app.save(); audio.setDing(app.p.ding); if (app.p.ding) audio.ding(); showDing(); },
     backup,
     restore: () => $('#f-back').click(),
   });
@@ -123,7 +125,8 @@ async function me() {
     $('[data-act=less]').disabled = n <= 1; $('[data-act=more]').disabled = n >= MAX_PER_DAY;
     $('#plan').textContent = f.days ? `照这样还要学 ${f.days} 天，${md(f.end)}学完。复习最多的一天大约 ${f.peak} 个，每个考两次。${n >= 5 ? '一行只差最后 1 个时，会多学 1 个凑齐。' : ''}` : '新假名都学完了，这个设置现在用不上。';
   }
-  setDay(0);
+  const showDing = () => { const b = $('[data-act=ding]'), on = app.p.ding !== false; b.textContent = on ? '已打开' : '已关闭'; b.setAttribute('aria-checked', on); };
+  setDay(0); showDing();
   $('#f-pack').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     e.target.value = '';
@@ -140,7 +143,8 @@ async function me() {
       const a = Object.keys(d.progress.kana).length, now = learned(app.p).length;
       if (!confirm(`备份里学过 ${a} 个假名、${Object.keys(d.progress.words || {}).length} 个单词，现在的记录有 ${now} 个假名、${Object.keys(app.p.words).length} 个单词。用备份替换现在的记录吗？`)) return;
       app.p = Object.assign(emptyProgress(), d.progress);
-      await app.save(); setDay(0); toast('记录恢复好了');
+      audio.setDing(app.p.ding !== false);
+      await app.save(); setDay(0); showDing(); toast('记录恢复好了');
     } catch { toast('这个文件不是学习记录的备份'); }
   };
 }
@@ -159,6 +163,7 @@ async function backup() {
   try {
     await store.open();
     app.p = await store.loadProgress();
+    audio.setDing(app.p.ding !== false);
     await audio.reload();
   } catch {
     $('#view').innerHTML = '<h1>打不开学习记录</h1><p>请完全关掉软件再打开。如果用的是无痕模式，请换成普通模式。</p>';

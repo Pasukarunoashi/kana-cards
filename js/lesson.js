@@ -6,8 +6,22 @@ import { words as W, learn, grade, due, shuffle } from './srs.js';
 import { drill, finish, ruby, plain, speakText, pitchHtml } from './drill.js';
 
 export async function lessons() {
-  return (await store.listPacks()).flatMap(p => p.lessons || []).sort((a, b) => a.no - b.no);
+  return (await store.listPacks()).flatMap(p => (p.lessons || []).map(L => ({ ...L, pack: p.id, at: p.imported, cast: p.cast, story: p.story }))).sort((a, b) => a.no - b.no);
 }
+// 内容包里的图：先放占位，再从手机里读出来
+const urls = new Map();
+const pic = (L, f, cls, alt = '') => `<img class="${cls}" data-pic="${esc(`${L.pack}/${f}`)}" data-at="${L.at}" alt="${esc(alt)}">`;
+function show(html, on, opt) {
+  screen(html, on, opt);
+  $$('img[data-pic]').forEach(async im => {
+    const k = im.dataset.at + im.dataset.pic;
+    if (!urls.has(k)) urls.set(k, store.getFile(im.dataset.pic).then(b => (b ? URL.createObjectURL(new Blob([b], { type: 'image/webp' })) : '')));
+    const u = await urls.get(k);
+    if (u) im.src = u; else im.remove();
+  });
+}
+const people = L => (L.cast || []).flatMap(g => g.people);
+const who = (L, x) => { const c = people(L).find(p => p.short === x.who); return `<span class="who ja" lang="ja">${c ? pic(L, c.face, 'av') : ''}${ruby(x.who)}</span>`; };
 // 每课的记录：done 做完的步骤，note 自己写的话，wrong 错题，marks 会背的句子
 const rec = (app, id) => { const r = (app.p.lesson[id] ||= {}); r.done ||= {}; r.note ||= {}; r.wrong ||= {}; r.marks ||= {}; return r; };
 const finishStep = (app, L, key) => { rec(app, L.id).done[key] ||= app.today(); return app.save(); };
@@ -26,6 +40,7 @@ const learnedGroups = (app, L) => L.groups.filter(g => g.words.every(id => app.p
 function steps(app, L) {
   const r = rec(app, L.id), d = r.done, g = learnedGroups(app, L), items = L.quiz.flatMap(q => q.items), n = items.filter(x => d['q:' + x.id]).length;
   return [
+    { id: 'cast', name: '出场人物', sub: '先认识一下课文里的人', ok: d.cast, hide: !L.cast },
     { id: 'sounds', name: '促音和长音', sub: '先分清拍子，单词里到处都是', ok: d.sounds, hide: !L.sounds },
     { id: 'words', name: '单词', sub: g < L.groups.length ? `${L.groups.length} 组，学完 ${g} 组` : `${L.words.length} 个都学过了`, ok: g === L.groups.length },
     { id: 'grammar', name: '语法', sub: `${L.grammar.length} 点，看懂后用自己的话写一遍`, ok: d.grammar },
@@ -47,11 +62,12 @@ export async function nextStep(app) {
 
 export async function lessonList(app) {
   const Ls = await lessons();
-  screen(`<h1>课文</h1>${Ls.map(L => {
+  const C = Ls.find(L => L.cast);
+  show(`<h1>课文</h1>${C ? `<button class="panel castb" data-act="cast"><span><b>出场人物</b><span class="soft small">${people(C).length} 个人，点开看介绍</span></span><span class="avs">${people(C).slice(0, 4).map(p => pic(C, p.face, 'av')).join('')}</span></button>` : ''}${Ls.map(L => {
     const st = steps(app, L), n = st.filter(s => s.ok).length;
-    return `<button class="panel lesson" data-act="open" data-id="${L.id}"><span class="soft small">${esc(L.book)}　第 ${L.no} 课</span><span class="ja t" lang="ja">${ruby(L.title)}</span><span class="soft">${esc(L.cn)}</span><span class="track"><i style="width:${n / st.length * 100}%"></i></span><span class="soft small">${n ? `${st.length} 步，做完 ${n} 步` : `${st.length} 步，还没开始`}</span></button>`;
+    return `<button class="panel lesson" data-act="open" data-id="${L.id}">${L.img ? pic(L, L.img, 'cover') : ''}<span class="soft small">${esc(L.book)}　第 ${L.no} 课</span><span class="ja t" lang="ja">${ruby(L.title)}</span><span class="soft">${esc(L.cn)}</span><span class="track"><i style="width:${n / st.length * 100}%"></i></span><span class="soft small">${n ? `${st.length} 步，做完 ${n} 步` : `${st.length} 步，还没开始`}</span></button>`;
   }).join('') || '<div class="panel"><b>还没有课文</b><p class="soft">课文在单独的内容包里。收到文件后存到手机的“文件”，再到“我的”里导入。</p><button class="btn" data-act="me">去导入</button></div>'}`, {
-    open: d => openLesson(app, d.id), me: () => app.go('me'),
+    open: d => openLesson(app, d.id), me: () => app.go('me'), cast: () => cast(app, C, () => lessonList(app)),
   });
 }
 
@@ -76,14 +92,25 @@ export async function openLesson(app, id) {
   });
 }
 
-const STEP = { sounds, words, grammar, listen, recite, write, quiz };
+const STEP = { cast, sounds, words, grammar, listen, recite, write, quiz };
 const listen1 = (x, rate) => say(x.a, speakText(x.ja), rate);
 const top = (label = '返回') => `<div class="bar"><button data-act="quit">${label}</button></div>`;
+
+// ---------- 出场人物 ----------
+function cast(app, L, home) {
+  const all = people(L);
+  show(`${top()}<h1>出场人物</h1><p>${esc(L.story || '')}</p>${L.cast.map(g => `<h2>${esc(g.name)}</h2>${g.people.map(p => `<button class="panel person" data-act="say" data-i="${all.indexOf(p)}">${pic(L, p.img, 'pp', p.cn)}<span><span class="ja nm" lang="ja">${ruby(p.ja)}</span><b>${esc(p.cn)} ${SPK}</b><span class="soft small">${esc(p.role)}</span><span class="small">${esc(p.text)}</span></span></button>`).join('')}`).join('')}
+    <div class="act"><button class="btn" data-act="ok">都认识了</button></div>`, {
+    quit: home,
+    say: d => say('-', all[d.i].say),
+    ok: async () => { await finishStep(app, L, 'cast'); home(); },
+  }, { focus: true });
+}
 
 // ---------- 促音和长音 ----------
 function sounds(app, L, home) {
   const all = L.sounds.flatMap(s => s.pairs);
-  screen(`${top()}<h1>促音和长音</h1>${L.sounds.map((s, i) => `<h2>${s.name}</h2><p>${esc(s.text)}</p><div class="panel pairs">${s.pairs.map((p, j) => `<div>${p.map((x, k) => `<button data-act="say" data-i="${i}" data-j="${j}" data-k="${k}"><span class="ja" lang="ja">${x.r}</span><span class="soft small">${esc(x.cn)} ${SPK}</span></button>`).join('')}</div>`).join('')}</div>`).join('')}
+  screen(`${top()}<h1>促音和长音</h1>${L.sounds.map((s, i) => `<h2>${s.name}</h2><p>${esc(s.text)}</p><div class="panel pairs">${s.pairs.map((p, j) => `<div>${p.map((x, k) => `<button data-act="say" data-i="${i}" data-j="${j}" data-k="${k}">${pitchHtml(x.r, x.p)}<span class="soft small">${esc(x.cn)} ${SPK}</span></button>`).join('')}</div>`).join('')}</div>`).join('')}
     <div class="act"><button class="btn" data-act="test">听音分辨</button></div>`, {
     quit: home,
     say: d => { const x = L.sounds[d.i].pairs[d.j][d.k]; say(x.a, x.r); },
@@ -98,10 +125,18 @@ function sounds(app, L, home) {
 const diffHtml = w => (w.diff ? `<div class="diff">${w.diff.map(([j, c]) => `<span>日语 <b class="ja" lang="ja">${j}</b>　简体 <b>${c}</b></span>`).join('')}</div>` : '');
 function words(app, L, home) {
   const back = () => words(app, L, home), m = wordMap([L]);
-  screen(`${top()}<h1>单词</h1><p class="soft">每组先看卡片，再考两遍：看中文写日语，听日语说中文。</p>
+  screen(`${top()}<h1>单词</h1><p class="soft">每组先看卡片，再考两遍：看中文写日语，听日语说中文。</p><button class="btn quiet" data-act="list" style="margin:0 0 14px">生词表</button>
     ${L.groups.map((g, i) => { const ok = g.words.every(id => app.p.words[id]); return `<button class="panel grp" data-act="g" data-i="${i}"><span><b>${esc(g.name)}</b><span class="soft small ja" lang="ja">${g.words.map(id => ruby(m.get(id).w)).join('、')}</span></span><span class="${ok ? 'okt' : 'soft'} small">${ok ? '学过了' : `${g.words.length} 个`}</span></button>`; }).join('')}`, {
     quit: home,
+    list: () => wordList(L, m, back),
     g: d => { const g = L.groups[d.i], ws = g.words.map(id => m.get(id)); wordCards(ws, { onQuit: back, onDone: () => learnTest(app, L, ws, g.name, back) }); },
+  }, { focus: true });
+}
+// 整课单词排在一起，点一下听发音
+function wordList(L, m, back) {
+  screen(`${top()}<h1>生词表</h1><p class="soft">红线在上面的地方念高。数字是第几拍后降下来，⓪ 是一直不降。点单词听发音。</p>
+    ${L.groups.map(g => `<h2>${esc(g.name)}</h2><div class="panel wlist">${g.words.map(id => m.get(id)).map(w => `<button class="exl" data-act="say" data-id="${w.id}"><span class="wl1">${pitchHtml(w.r, w.p)}${plain(w.w).replace('～', '') === w.r ? '' : `<span class="ja" lang="ja">${esc(plain(w.w))}</span>`}</span><span class="soft small">${esc(w.cn)}</span>${SPK}</button>`).join('')}</div>`).join('')}`, {
+    quit: back, say: d => { const w = m.get(d.id); say(w.a, w.r); },
   }, { focus: true });
 }
 function wordCards(ws, { onQuit, onDone }) {
@@ -188,7 +223,7 @@ function keepNotes(app, r) {
 }
 
 // ---------- 听和说 ----------
-const lineHtml = (x, i, cls = '') => `<div class="ln ${cls}" data-n="${i}"><button data-act="line" data-n="${i}"><span class="who ja" lang="ja">${ruby(x.who)}</span><span class="tx"><span class="ja jl" lang="ja">${ruby(x.ja)}</span><span class="cnl">${esc(x.cn)}</span></span></button><button class="eye" data-act="peek" data-n="${i}" aria-label="看这一句">看</button></div>`;
+const lineHtml = (L, x, i) => `<div class="ln" data-n="${i}"><button data-act="line" data-n="${i}">${who(L, x)}<span class="tx"><span class="ja jl" lang="ja">${ruby(x.ja)}</span><span class="cnl">${esc(x.cn)}</span></span></button><button class="eye" data-act="peek" data-n="${i}" aria-label="看这一句">看</button></div>`;
 function listen(app, L, home, view = { ja: false, cn: false, rate: 1 }) {
   const lines = L.text.flatMap(t => t.lines);
   let run = 0;
@@ -200,9 +235,9 @@ function listen(app, L, home, view = { ja: false, cn: false, rate: 1 }) {
     $('[data-act=slow]').setAttribute('aria-pressed', view.rate < 1);
   };
   let n = 0;
-  screen(`${top()}<h1>听和说</h1><p class="soft">先不看文字，听两三遍。听不出来的句子，点右边的“看”。</p>
+  show(`${top()}<h1>听和说</h1><p class="soft">先不看文字，听两三遍。听不出来的句子，点右边的“看”。</p>
     <div class="tg"><button data-act="ja">日语</button><button data-act="cn">中文</button><button data-act="slow">慢速</button></div>
-    <div id="lines">${L.text.map(t => `<h2 class="ja">${ruby(t.name)}</h2>${t.scene ? `<p class="soft">${esc(t.scene)}</p>` : ''}<div class="panel lns">${t.lines.map(x => lineHtml(x, n++)).join('')}</div>`).join('')}</div>
+    <div id="lines">${L.text.map(t => `<h2 class="ja">${ruby(t.name)}</h2>${t.img ? pic(L, t.img, 'cover') : ''}${t.scene ? `<p class="soft">${esc(t.scene)}</p>` : ''}<div class="panel lns">${t.lines.map(x => lineHtml(L, x, n++)).join('')}</div>`).join('')}</div>
     <div class="dock"><div class="row"><button class="btn quiet" data-act="all">从头连着听</button><button class="btn" data-act="shadow">一句一句跟读</button></div></div>`, {
     quit: () => { stop(); home(); },
     ja: () => { view.ja = !view.ja; $$('.ln').forEach(e => e.classList.remove('open')); paint(); },
@@ -236,7 +271,7 @@ function shadow(app, L, lines, back, home) {
   const leave = f => () => { my++; if (mr?.state === 'recording') { mr.onstop = null; mr.stop(); } release(); f(); };
   const draw = () => {
     const x = lines[i]; mine = null;
-    screen(`${bar(i, lines.length)}<div class="qa"><p class="soft ja" lang="ja">${ruby(x.who)}</p><button class="hear" data-act="hear" aria-label="再听一遍">${SPK}</button><div class="ja jbig hid" lang="ja">${ruby(x.ja)}</div><p class="cbig hid">${esc(x.cn)}</p></div>
+    show(`${bar(i, lines.length)}<div class="qa">${who(L, x)}<button class="hear" data-act="hear" aria-label="再听一遍">${SPK}</button><div class="ja jbig hid" lang="ja">${ruby(x.ja)}</div><p class="cbig hid">${esc(x.cn)}</p></div>
       <div class="tg"><button data-act="sj">看日语</button><button data-act="sc">看中文</button><button data-act="slow">慢速听</button></div>
       ${canRec ? '<div class="row rec"><button class="btn quiet" data-act="rec">录我的声音</button><button class="btn quiet" data-act="cmp" disabled>对比</button></div>' : ''}
       <div class="act row">${i ? '<button class="btn quiet" data-act="prev" style="flex:.5">上一句</button>' : ''}<button class="btn" data-act="next">${i < lines.length - 1 ? '下一句' : '说完了'}</button></div>`, {
@@ -295,11 +330,11 @@ function maskHtml(ja, lv) {
 function recite(app, L, home, state = { t: 0, lv: 0 }) {
   const r = rec(app, L.id), t = L.text[state.t], again = s => recite(app, L, home, { ...state, ...s });
   const star = L.text.flatMap(x => x.lines).filter(x => x.star), left = star.filter(x => !r.marks[x.id]).length;
-  screen(`${top()}<h1>读和背</h1><p class="soft">先看着读顺，再一级一级遮。带 ★ 的句子要背下来，${left ? `还剩 ${left} 句` : '已经都会背了'}；其余的能读顺就行。</p>
+  show(`${top()}<h1>读和背</h1><p class="soft">先看着读顺，再一级一级遮。带 ★ 的句子要背下来，${left ? `还剩 ${left} 句` : '已经都会背了'}；其余的能读顺就行。</p>
     <div class="seg">${L.text.map((x, i) => `<button data-act="t" data-i="${i}" aria-pressed="${i === state.t}">${['句型', '对话', '应用'][i] || i + 1}</button>`).join('')}</div>
     <div class="seg" style="margin-top:8px">${LEVELS.map((x, i) => `<button data-act="lv" data-i="${i}" aria-pressed="${i === state.lv}">${x}</button>`).join('')}</div>
-    ${t.scene ? `<p class="soft small" style="margin-top:12px">${esc(t.scene)}</p>` : ''}
-    <div class="panel lns" style="margin-top:12px">${t.lines.map((x, i) => `<div class="ln"><button data-act="show" data-i="${i}"><span class="who ja" lang="ja">${ruby(x.who)}</span><span class="tx"><span class="ja jl" lang="ja">${maskHtml(x.ja, state.lv)}</span><span class="cnl">${esc(x.cn)}</span></span></button><span class="side"><button class="eye" data-act="say" data-i="${i}" aria-label="听">${SPK}</button>${x.star ? `<button class="eye st ${r.marks[x.id] ? 'yes' : ''}" data-act="mark" data-i="${i}" aria-pressed="${!!r.marks[x.id]}" aria-label="会背了">★</button>` : ''}</span></div>`).join('')}</div>
+    ${t.img ? pic(L, t.img, 'cover rc') : ''}${t.scene ? `<p class="soft small" style="margin-top:12px">${esc(t.scene)}</p>` : ''}
+    <div class="panel lns" style="margin-top:12px">${t.lines.map((x, i) => `<div class="ln"><button data-act="show" data-i="${i}">${who(L, x)}<span class="tx"><span class="ja jl" lang="ja">${maskHtml(x.ja, state.lv)}</span><span class="cnl">${esc(x.cn)}</span></span></button><span class="side"><button class="eye" data-act="say" data-i="${i}" aria-label="听">${SPK}</button>${x.star ? `<button class="eye st ${r.marks[x.id] ? 'yes' : ''}" data-act="mark" data-i="${i}" aria-pressed="${!!r.marks[x.id]}" aria-label="会背了">★</button>` : ''}</span></div>`).join('')}</div>
     <p class="soft small" style="margin-top:10px">点句子可以看一眼。会背了就点 ★。</p>`, {
     quit: home,
     t: d => again({ t: +d.i, lv: 0 }),

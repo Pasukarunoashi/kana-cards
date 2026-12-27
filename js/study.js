@@ -1,5 +1,5 @@
 // 学新卡、小测、复习
-import { CARDS, ROMAJI, SAME_SOUND, SETS, lookalikes, origin, setOf, shape, pitch, morae, toHira } from './data.js';
+import { CARDS, ROMAJI, SAME_SOUND, SETS, lookalikes, origin, setOf, shape, pitch, pitchNum, morae, toHira } from './data.js';
 import { glyph, animate, strokeCount } from './glyph.js';
 import { screen, $, $$, SPK, say, bar, HANAMARU, wait } from './ui.js';
 import { buildQueue, shuffle, learn, grade, learned, nextBatch, perDay, doneSets } from './srs.js';
@@ -9,7 +9,7 @@ const two = k => (k.length > 1 ? 'two' : '');
 const faceName = f => (f === 'h' ? '平假名' : '片假名');
 
 const wordRow = w => `<button class="word" data-act="word" data-w="${w.w}">
-  <span><span class="ja pt" lang="ja">${pitch(w.w, w.a).map(m => `<i class="${m.hi ? 'hi' : ''} ${m.drop ? 'drop' : ''}">${m.m}</i>`).join('')}</span>${w.kj ? `<span class="ja kj" lang="ja">${w.kj}</span>` : ''}</span>
+  <span><span class="ja pt" lang="ja">${pitch(w.w, w.a).map(m => `<i class="${m.hi ? 'hi' : ''} ${m.drop ? 'drop' : ''}">${m.m}</i>`).join('')}${pitchNum(w.a)}</span>${w.kj ? `<span class="ja kj" lang="ja">${w.kj}</span>` : ''}</span>
   <span class="zh">${w.zh} ${SPK}</span></button>`;
 
 // 每天学得少时，同一行后面的假名可能还没学到，用到它们的单词先不显示；一个都不剩就照常显示
@@ -157,7 +157,7 @@ export function quiz(queue, pool, { onQuit, onFirst, onDone }) {
       say('k:' + it.k);
     },
     miss: () => { settle(false); next(); },
-    got: () => { settle(true); next(); },
+    got: async (d, b) => { $$('.act button').forEach(x => { x.disabled = true; }); settle(true); audio.ding(); await wait(420); if (b.isConnected) next(); },
     pick: async (d, b) => {
       if (locked) return;
       locked = true;
@@ -165,7 +165,7 @@ export function quiz(queue, pool, { onQuit, onFirst, onDone }) {
       $$('.opt').forEach(o => { o.disabled = true; if (o.dataset.k === it.k) o.classList.add('ok'); });
       $('.roma').textContent = ROMAJI[it.k];
       settle(ok);
-      if (ok) { await wait(700); if (b.isConnected) next(); return; }
+      if (ok) { audio.ding(); await wait(700); if (b.isConnected) next(); return; }
       b.classList.add('no');
       $('.verdict').innerHTML = `<button class="btn quiet" data-act="go">你选的是 ${ROMAJI[d.k]}，继续</button>`;
       q.unshift({ ...it }); // 停在这题上，方便再听一遍

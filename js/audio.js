@@ -41,6 +41,22 @@ export function unlock() {
   el.src = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQIAAACAgA==';
   el.play().catch(() => {});
 }
+// 答对时的“叮咚”，用程序合成，不用下载文件
+let ding_on = true;
+export const setDing = on => { ding_on = on; };
+export function ding() {
+  if (!ding_on || !ctx) return;
+  const t = ctx.currentTime + .01;
+  for (const [f, at, len] of [[1318.5, 0, .3], [1046.5, .13, .42]]) for (const [n, v] of [[1, .16], [2, .035], [3, .012]]) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = f * n;
+    g.gain.setValueAtTime(0, t + at);
+    g.gain.linearRampToValueAtTime(v, t + at + .008);
+    g.gain.exponentialRampToValueAtTime(.0004, t + at + len);
+    o.connect(g).connect(ctx.destination);
+    o.start(t + at); o.stop(t + at + len + .02);
+  }
+}
 let node;
 export function stop() {
   token++;

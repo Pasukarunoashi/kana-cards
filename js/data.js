@@ -413,6 +413,8 @@ export function morae(w) {
   return out;
 }
 // 每一拍的高低：[{m, hi, drop}]
+// 数字音调：第几拍后降下来，⓪ 是不降
+export const pitchNum = a => (a == null ? '' : `<b class="pn">${'⓪①②③④⑤⑥⑦⑧⑨⑩'[a] ?? a}</b>`);
 export function pitch(w, a) {
   if (a == null) return [...w].map(m => ({ m })); // 短句不标音调
   return morae(w).map((m, i) => {

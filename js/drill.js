@@ -1,6 +1,7 @@
 // 课文用的题型：选择、拼假名、排句子、自己说。这里只有出题的程序，题目在内容包里。
 import { screen, $, $$, esc, SPK, say, bar, HANAMARU, wait } from './ui.js';
-import { morae, toHira, pitch } from './data.js';
+import { morae, toHira, pitch, pitchNum } from './data.js';
+import { ding } from './audio.js';
 import { shuffle } from './srs.js';
 
 // {漢字|かな} → 注音；空格是文节分界，显示成小空隙
@@ -13,7 +14,7 @@ export const speakText = s => plain(s).replace(/[ ～]/g, '');
 
 export function pitchHtml(r, p) {
   const seg = Array.isArray(p) ? p : [[r, p]];
-  return `<span class="ja pt" lang="ja">${seg.map(([w, a]) => (a == null ? [{ m: w }] : pitch(w, a)).map(m => `<i class="${m.hi ? 'hi' : ''} ${m.drop ? 'drop' : ''}">${m.m}</i>`).join('')).join('')}</span>`;
+  return `<span class="ja pt" lang="ja">${seg.map(([w, a]) => (a == null ? [{ m: w }] : pitch(w, a)).map(m => `<i class="${m.hi ? 'hi' : ''} ${m.drop ? 'drop' : ''}">${m.m}</i>`).join('') + pitchNum(a)).join('')}</span>`;
 }
 
 // 拼假名用的字块：正确的拍，加上容易混的（长短音、促音、清浊音）
@@ -43,6 +44,7 @@ export function drill(items, { onQuit, onFirst, onDone, again = true }) {
   const head = () => bar(done, total);
   const answer = ok => { // 记一次成绩，题目还留在屏幕上
     const it = q.shift();
+    if (ok) ding();
     if (first) { onFirst?.(it, ok); if (!ok) wrong.push(it); }
     if (ok || !again) done++;
     else q.splice(Math.min(3, q.length), 0, { ...it, again: true });
@@ -85,7 +87,7 @@ export function drill(items, { onQuit, onFirst, onDone, again = true }) {
           $('.act').innerHTML = '<div class="row"><button class="btn bad" data-act="miss">没说对</button><button class="btn" data-act="got">说对了</button></div>';
         },
         miss: () => { answer(false); next(); },
-        got: () => { answer(true); next(); },
+        got: async (d, b) => { $$('.act button').forEach(x => { x.disabled = true; }); answer(true); await wait(420); if (b.isConnected) next(); },
       });
       if (it.a || it.say) play(it);
     },
@@ -106,7 +108,9 @@ export function drill(items, { onQuit, onFirst, onDone, again = true }) {
         $$('.bank .tile').forEach(b => { b.disabled = true; });
         answer(ok);
         foot(verdict(ok, ans));
-        if (it.a || it.say) play(it);
+        // 答对时先让音效响完，再念答案
+        const el = $('.slot');
+        if (it.a || it.say) ok ? setTimeout(() => el.isConnected && play(it), 480) : play(it);
       },
     });
     paint();
