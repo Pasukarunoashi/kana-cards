@@ -3,7 +3,7 @@ import { screen, $, $$, esc, toast, SPK, say, bar, wait } from './ui.js';
 import * as store from './store.js';
 import * as audio from './audio.js';
 import { words as W, learn, grade, due, shuffle } from './srs.js';
-import { drill, finish, ruby, plain, speakText, pitchHtml } from './drill.js';
+import { drill, finish, ruby, plain, speakText, pitchHtml, setWords, sent, pieces, SP } from './drill.js';
 
 export async function lessons() {
   return (await store.listPacks()).flatMap(p => (p.lessons || []).map(L => ({ ...L, pack: p.id, at: p.imported, cast: p.cast, story: p.story }))).sort((a, b) => a.no - b.no);
@@ -72,8 +72,9 @@ export async function lessonList(app) {
 }
 
 export async function openLesson(app, id) {
-  const L = (await lessons()).find(x => x.id === id);
+  const all = await lessons(), L = all.find(x => x.id === id);
   if (!L) return lessonList(app);
+  setWords(all.filter(x => x.no <= L.no).flatMap(x => x.words)); // 句子里学过的生词都标音调
   const home = () => openLesson(app, id), r = rec(app, id), miss = missed(app, L), items = L.quiz.flatMap(q => q.items), bad = items.filter(x => r.wrong[x.id]);
   const known = L.words.filter(w => app.p.words[w.id]);
   const st = steps(app, L), now = st.find(s => !s.ok);
@@ -206,7 +207,7 @@ export async function startWordReview(app, ids) {
 function grammar(app, L, home) {
   const r = rec(app, L.id), n = L.grammar.length;
   screen(`${top()}<h1>语法</h1>${L.grammar.map((g, i) => `<section class="panel gr"><h3 class="ja" lang="ja">${i + 1}　${ruby(g.name)}</h3>${g.mean ? `<p class="mean">${esc(g.mean)}</p>` : ''}<p>${esc(g.text)}</p>
-      ${g.ex.map((x, j) => `<button class="exl" data-act="say" data-i="${i}" data-j="${j}"><span class="ja" lang="ja">${ruby(x.ja)}</span><span class="soft small">${esc(x.cn)}</span>${SPK}</button>`).join('')}
+      ${g.ex.map((x, j) => `<button class="exl" data-act="say" data-i="${i}" data-j="${j}"><span class="ja" lang="ja">${sent(x.ja)}</span><span class="soft small">${esc(x.cn)}</span>${SPK}</button>`).join('')}
       ${g.ask ? `<label class="own"><span class="small">${esc(g.ask)}</span><textarea data-g="${g.id}" rows="2" placeholder="写给以后的自己看">${esc(r.note[g.id] || '')}</textarea></label>` : ''}</section>`).join('')}
     ${L.table ? `<h2>${esc(L.table.name)}</h2><p class="soft">${ruby(L.table.text)}</p><div class="panel tb">${L.table.rows.map((x, i) => `<button data-act="tb" data-i="${i}"><span class="ja" lang="ja">${ruby(x[0])}</span><span class="soft small">${esc(x[1])}</span><span class="ja" lang="ja">${ruby(x[2])}</span><span class="soft small">${esc(x[3])}</span></button>`).join('')}</div>` : ''}
     <div class="act"><button class="btn" data-act="ok">${n} 点都看懂了</button></div>`, {
@@ -223,7 +224,7 @@ function keepNotes(app, r) {
 }
 
 // ---------- 听和说 ----------
-const lineHtml = (L, x, i) => `<div class="ln" data-n="${i}"><button data-act="line" data-n="${i}">${who(L, x)}<span class="tx"><span class="ja jl" lang="ja">${ruby(x.ja)}</span><span class="cnl">${esc(x.cn)}</span></span></button><button class="eye" data-act="peek" data-n="${i}" aria-label="看这一句">看</button></div>`;
+const lineHtml = (L, x, i) => `<div class="ln" data-n="${i}"><button data-act="line" data-n="${i}">${who(L, x)}<span class="tx"><span class="ja jl" lang="ja">${sent(x.ja)}</span><span class="cnl">${esc(x.cn)}</span></span></button><button class="eye" data-act="peek" data-n="${i}" aria-label="看这一句">看</button></div>`;
 function listen(app, L, home, view = { ja: false, cn: false, rate: 1 }) {
   const lines = L.text.flatMap(t => t.lines);
   let run = 0;
@@ -235,7 +236,7 @@ function listen(app, L, home, view = { ja: false, cn: false, rate: 1 }) {
     $('[data-act=slow]').setAttribute('aria-pressed', view.rate < 1);
   };
   let n = 0;
-  show(`${top()}<h1>听和说</h1><p class="soft">先不看文字，听两三遍。听不出来的句子，点右边的“看”。</p>
+  show(`${top()}<h1>听和说</h1><p class="soft">先不看文字，听两三遍。听不出来的句子，点右边的“看”。句子里的生词标了音调。</p>
     <div class="tg"><button data-act="ja">日语</button><button data-act="cn">中文</button><button data-act="slow">慢速</button></div>
     <div id="lines">${L.text.map(t => `<h2 class="ja">${ruby(t.name)}</h2>${t.img ? pic(L, t.img, 'cover') : ''}${t.scene ? `<p class="soft">${esc(t.scene)}</p>` : ''}<div class="panel lns">${t.lines.map(x => lineHtml(L, x, n++)).join('')}</div>`).join('')}</div>
     <div class="dock"><div class="row"><button class="btn quiet" data-act="all">从头连着听</button><button class="btn" data-act="shadow">一句一句跟读</button></div></div>`, {
@@ -271,7 +272,7 @@ function shadow(app, L, lines, back, home) {
   const leave = f => () => { my++; if (mr?.state === 'recording') { mr.onstop = null; mr.stop(); } release(); f(); };
   const draw = () => {
     const x = lines[i]; mine = null;
-    show(`${bar(i, lines.length)}<div class="qa">${who(L, x)}<button class="hear" data-act="hear" aria-label="再听一遍">${SPK}</button><div class="ja jbig hid" lang="ja">${ruby(x.ja)}</div><p class="cbig hid">${esc(x.cn)}</p></div>
+    show(`${bar(i, lines.length)}<div class="qa">${who(L, x)}<button class="hear" data-act="hear" aria-label="再听一遍">${SPK}</button><div class="ja jbig hid" lang="ja">${sent(x.ja)}</div><p class="cbig hid">${esc(x.cn)}</p></div>
       <div class="tg"><button data-act="sj">看日语</button><button data-act="sc">看中文</button><button data-act="slow">慢速听</button></div>
       ${canRec ? '<div class="row rec"><button class="btn quiet" data-act="rec">录我的声音</button><button class="btn quiet" data-act="cmp" disabled>对比</button></div>' : ''}
       <div class="act row">${i ? '<button class="btn quiet" data-act="prev" style="flex:.5">上一句</button>' : ''}<button class="btn" data-act="next">${i < lines.length - 1 ? '下一句' : '说完了'}</button></div>`, {
@@ -320,12 +321,12 @@ function shadow(app, L, lines, back, home) {
 const LEVELS = ['看着读', '遮一半', '留开头', '全遮住'];
 // 按文节遮：每块包一层，深浅由级别决定
 function maskHtml(ja, lv) {
-  const cs = ja.split(' ');
+  const cs = pieces(ja);
   return cs.map((c, i) => {
-    if (!lv || (lv === 1 && i % 2 === 0 && cs.length > 1)) return ruby(c);
-    if (lv === 2) { const m = c.match(/^(\{[^}]+\}|.)(.*)$/s); return ruby(m[1]) + (m[2] ? `<span class="mk">${ruby(m[2])}</span>` : ''); }
-    return `<span class="mk">${ruby(c)}</span>`;
-  }).join('<span class="sp"></span>');
+    if (!lv || (lv === 1 && i % 2 === 0 && cs.length > 1)) return c.join('');
+    if (lv === 2) return c[0] + (c.length > 1 ? `<span class="mk">${c.slice(1).join('')}</span>` : '');
+    return `<span class="mk">${c.join('')}</span>`;
+  }).join(SP);
 }
 function recite(app, L, home, state = { t: 0, lv: 0 }) {
   const r = rec(app, L.id), t = L.text[state.t], again = s => recite(app, L, home, { ...state, ...s });
@@ -358,7 +359,7 @@ function write(app, L, home) {
   const r = rec(app, L.id), c = L.compose;
   screen(`${top()}<h1>写</h1><div class="panel"><b>看中文写日语</b><p class="soft">${L.write.length} 句，都是课文里的意思。点字块排成句子。</p><button class="btn" data-act="go">${r.done.tiles ? '再写一遍' : '开始'}</button></div>
     <div class="panel"><b>${esc(c.name)}</b><p class="soft">${esc(c.text)}</p><textarea data-g="compose" rows="5" lang="ja" placeholder="はじめまして。">${esc(r.note.compose || '')}</textarea>
-      <button class="btn quiet" data-act="sample">看参考写法</button><div class="sample" hidden>${c.sample.map((x, i) => `<button class="exl" data-act="say" data-i="${i}"><span class="ja" lang="ja">${ruby(x.ja)}</span><span class="soft small">${esc(x.cn)}</span>${SPK}</button>`).join('')}</div>
+      <button class="btn quiet" data-act="sample">看参考写法</button><div class="sample" hidden>${c.sample.map((x, i) => `<button class="exl" data-act="say" data-i="${i}"><span class="ja" lang="ja">${sent(x.ja)}</span><span class="soft small">${esc(x.cn)}</span>${SPK}</button>`).join('')}</div>
       <button class="btn" data-act="ok">写好了</button></div>`, {
     quit: home,
     go: () => drill(L.write, { onQuit: () => write(app, L, home), onDone: async wrong => { await finishStep(app, L, 'tiles'); if (r.done.compose) await finishStep(app, L, 'write'); finish('句子写完了', wrong.length ? `第一次写错了 ${wrong.length} 句。` : '全部一次写对。', '', () => write(app, L, home)); } }),

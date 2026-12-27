@@ -22,7 +22,7 @@ body {
   -webkit-text-size-adjust: 100%;
 }
 #view { flex: 1; overflow: hidden auto; -webkit-overflow-scrolling: touch; padding: calc(env(safe-area-inset-top) + 14px) 18px 24px; }
-#view > * { max-width: 520px; margin-inline: auto; }
+#view > * { max-width: 520px; margin-inline: auto !important; }
 button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; touch-action: manipulation; }
 button:focus-visible { outline: 3px solid var(--h); outline-offset: 2px; }
 h1 { font-size: 26px; line-height: 1.25; margin: 4px 0 4px; font-weight: 700; }
@@ -299,7 +299,7 @@ textarea:focus { outline: 2px solid var(--h); }
 .ln > button:first-child { flex: 1; display: flex; gap: 10px; text-align: left; min-height: 62px; padding: 8px 0; align-items: center; min-width: 0; }
 .ln .who { flex: none; width: 44px; font-size: 14px; color: var(--soft); line-height: 1.7; }
 .ln .tx { flex: 1; min-width: 0; }
-.jl { display: block; font-size: 18px; line-height: 1.85; }
+.jl { display: block; font-size: 18px; line-height: 2.05; }
 .cnl { display: block; font-size: 14px; color: var(--soft); }
 .eye { flex: none; min-width: 44px; min-height: 44px; color: var(--soft); font-size: 14px; }
 .side { display: flex; align-items: center; }
@@ -343,3 +343,18 @@ textarea:focus { outline: 2px solid var(--h); }
 .ln .who { text-align: center; }
 .ln .who .av { margin: 0 auto; }
 .pn:not(:last-child) { margin-right: 10px; }
+
+/* 句子里的生词：线画在假名或注音上面，数字跟在词后 */
+body { --pc: var(--red); }
+.pm { font-style: normal; border-top: 1.5px solid transparent; }
+.pm.hi { border-top-color: var(--pc); }
+.pm.drop { position: relative; }
+.pm.drop::after { content: ""; position: absolute; right: 0; top: -1.5px; width: 1.5px; height: 6px; background: var(--pc); }
+rt .pm { border-top-width: 1px; }
+rt .pm.drop::after { width: 1px; height: 4px; top: -1px; }
+.pw rt > span { display: inline-block; line-height: 1.15; white-space: nowrap; } /* 包成一块，线才不会被拉宽 */
+.ja .pn { color: var(--pc); }
+.pm + .pn, .pw + .pn { margin: 0 1px; font-size: .6em; vertical-align: .12em; }
+.mk, .no-ja .ln:not(.open) .jl { --pc: transparent; }
+.open .mk { --pc: var(--red); }
+.gx { color: transparent; }

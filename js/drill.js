@@ -6,8 +6,69 @@ import { shuffle } from './srs.js';
 
 // {漢字|かな} → 注音；空格是文节分界，显示成小空隙
 export const ruby = s => esc(s).replace(/\{([^|{}]+)\|([^{}]+)\}/g, '<ruby>$1<rt>$2</rt></ruby>').replace(/ /g, '<span class="sp"></span>').replace(/\n/g, '<br>');
+// ---------- 句子里的生词标音调 ----------
+// 写法和生词表完全相同（含注音）才算同一个词；没注音的汉字不标，免得在考读音的题里漏答案
+const HARD = '[Ａ-ＺA-Z]+';
+const atoms = s => [...s.matchAll(new RegExp(`\\{([^|{}]+)\\|([^{}]+)\\}|(${HARD})|(.)`, 'gs'))].map(m => (m[1] ? { b: m[1], r: m[2] } : m[3] ? { b: m[3], abc: true } : { b: m[4] }));
+let dict = [];
+export function setWords(ws) {
+  dict = ws.map(w => {
+    const at = atoms(w.w.replace('～', ''));
+    if (typeof w.p !== 'number') return null;
+    const known = at.filter(a => !a.abc).reduce((n, a) => n + (a.r || a.b).length, 0);
+    let pos = 0;
+    const seq = at.map(a => { const r = a.abc ? w.r.slice(pos, pos + w.r.length - known) : a.r || a.b; pos += r.length; return r; });
+    if (seq.join('') !== w.r) return null;
+    const mixed = at.some(a => a.r || a.abc), ps = pitch(w.r, w.p), cls = m => `${m.hi ? 'hi' : ''} ${m.drop ? 'drop' : ''}`, units = [];
+    let k = 0;
+    for (let i = 0; i < at.length;) {
+      if (at[i].r || at[i].abc) {
+        const n = morae(seq[i]).length;
+        units.push({ end: ++i, h: `<ruby class="pw">${esc(at[i - 1].b)}<rt><span>${ps.slice(k, k += n).map(m => `<i class="pm ${cls(m)}">${m.m}</i>`).join('')}</span></rt></ruby>` });
+      } else { // 一拍可能是两个字，如 ちょ
+        const m = ps[k++]; i += m.m.length;
+        // 有汉字的词里，假名上方放两份看不见的小字撑出等宽的位置，线就和注音一样高
+        units.push({ end: i, h: mixed ? `<ruby class="pw">${m.m}<rt aria-hidden="true"><span><i class="pm gx ${cls(m)}">${m.m + m.m}</i></span></rt></ruby>` : `<i class="pm ${cls(m)}">${m.m}</i>` });
+      }
+    }
+    units.at(-1).h += pitchNum(w.p);
+    return { at, units, mixed };
+  }).filter(Boolean).sort((a, b) => b.at.length - a.at.length);
+}
+const EDGE = /[\s「」『』（）。、，,？?！!―…／：:]/;
+function find(at, i) {
+  const prev = at[i - 1];
+  for (const w of dict) {
+    let j = i, k = 0; const gaps = [];
+    for (; k < w.at.length; k++, j++) {
+      if (k && at[j]?.b === ' ') { gaps.push(k); j++; }
+      if (at[j]?.b !== w.at[k].b || at[j].r !== w.at[k].r) break;
+    }
+    if (k < w.at.length) continue;
+    const next = at[j], after = at.slice(j, j + 3).map(a => a.b).join('');
+    if (w.mixed ? (w.at[0].r && prev?.r) || (w.at.at(-1).r && next?.r) // 和别的汉字连成了更长的词
+      : (prev && !EDGE.test(prev.b)) || (next && !EDGE.test(next.b) && !/^([はがをにへとでものやかよねだじ]|さん|ちゃん|くん)/.test(after))) continue;
+    return { w, end: j, gaps };
+  }
+  return null;
+}
+// 返回一节一节的小块，背诵时按它遮
+export function pieces(s) {
+  const at = atoms(s), out = [[]];
+  for (let i = 0; i < at.length;) {
+    const hit = find(at, i);
+    if (hit) { hit.w.units.forEach((u, n) => { out.at(-1).push(u.h); if (hit.gaps.includes(u.end) && n < hit.w.units.length - 1) out.push([]); }); i = hit.end; continue; }
+    const a = at[i++];
+    if (a.b === ' ') out.push([]);
+    else out.at(-1).push(a.r ? `<ruby>${esc(a.b)}<rt>${esc(a.r)}</rt></ruby>` : a.b === '\n' ? '<br>' : esc(a.b));
+  }
+  return out;
+}
+export const SP = '<span class="sp"></span>';
+export const sent = s => pieces(s).map(c => c.join('')).join(SP);
+
 // 一段里中文提示和日语句子分开标语言，字形才对
-const mixed = s => s.split('\n').map(l => (/[ぁ-ヶ{]/.test(l) ? `<span class="ja" lang="ja">${ruby(l)}</span>` : esc(l))).join('<br>');
+const mixed = s => s.split('\n').map(l => (/[ぁ-ヶ{]/.test(l) ? `<span class="ja" lang="ja">${sent(l)}</span>` : esc(l))).join('<br>');
 export const plain = s => s.replace(/\{([^|{}]+)\|[^{}]+\}/g, '$1');
 // 没有录音时交给设备语音念的文字
 export const speakText = s => plain(s).replace(/[ ～]/g, '');
@@ -71,8 +132,8 @@ export function drill(items, { onQuit, onFirst, onDone, again = true }) {
     },
     order(it) {
       bank = shuffle([...it.tiles, ...it.extra]);
-      build(it, `${it.lead ? `<p class="ja lead" lang="ja">${ruby(it.lead)}</p><p class="soft small">写出问句：${esc(it.cn)}</p>` : `<div class="qt">${esc(it.cn)}</div><p class="soft small">点下面的词，排成日语。有多余的词。</p>`}`, c => isRight(it, c),
-        `<span class="ja big-a" lang="ja">${ruby(it.tiles.join(' '))}</span>${it.why ? `<span>${ruby(it.why)}</span>` : ''}`);
+      build(it, `${it.lead ? `<p class="ja lead" lang="ja">${sent(it.lead)}</p><p class="soft small">写出问句：${esc(it.cn)}</p>` : `<div class="qt">${esc(it.cn)}</div><p class="soft small">点下面的词，排成日语。有多余的词。</p>`}`, c => isRight(it, c),
+        `<span class="ja big-a" lang="ja">${sent(it.tiles.join(' '))}</span>${it.why ? `<span>${ruby(it.why)}</span>` : ''}`);
     },
     kana(it) {
       bank = kanaTiles(it.r);
